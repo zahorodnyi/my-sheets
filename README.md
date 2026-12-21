@@ -1,31 +1,24 @@
 # MySheets
 
 [![.NET](https://img.shields.io/badge/.NET-9.0-blue.svg)](https://dotnet.microsoft.com/download)
-[![C#](https://img.shields.io/badge/C%23-12-239120.svg)](https://docs.microsoft.com/en-us/dotnet/csharp/)
 [![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-A lightweight, cross-platform spreadsheet application built with .NET 9.0. Designed for performance using sparse memory structures and a custom-built formula compiler.
+MySheets is a cross-platform spreadsheet app built with Avalonia UI and .NET 9. It runs on Windows, macOS, and Linux.
 
-##   Features
+## Features
 
-- **Modern UI:** Clean and intuitive interface with a dedicated formula bar for easy editing (supports visual area selection, click-to-link cell references etc..).
-- **Smart Formulas:** Supports complex math expressions and cell references (e.g., `=A1+B2`, `=SUM(A1:H7)`).
-- **File Support:** Save and load your spreadsheets in **JSON** and **Excel (.xlsx)** formats.
-- **Instant Updates:** Changing a value automatically recalculates all related cells in real-time.
-- **High Performance:** Optimized to run fast and use minimal memory.
-- **Cross-Platform:** Works natively on Windows, macOS, and Linux.
+- Edit cells in the formula bar and select references directly on the sheet.
+- Calculate expressions such as `=A1+B2` and `=SUM(A1:H7)` with automatic recalculation when inputs change.
+- Use `SUM`, `AVERAGE`, `MIN`, `MAX`, and `MEDIAN` with individual values and ranges.
+- Format cells, undo and redo edits, and save or load sheets in JSON or Excel (.xlsx) format.
 
-## Tech Stack
+## Build and test
 
-- **Core:** C# 12, .NET 9.0
-- **Architecture:** Clean Architecture (Core logic decoupled from UI)
-- **UI Framework:** Avalonia UI (MVVM)
-- **Testing:** xUnit
-
-## Getting Started
+Install the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). From the repository root, run these commands to build the solution and run the xUnit tests.
 
 ```bash
-git clone https://github.com/zahorodnyi/my-sheets.git
-cd my-sheets/MySheets.UI
-dotnet run
+dotnet build MySheets.sln
+dotnet test
 ```
+
+Launch the desktop app with `dotnet run --project MySheets.UI`.
