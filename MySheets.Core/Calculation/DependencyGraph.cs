@@ -12,9 +12,7 @@ public class DependencyGraph {
             return false;
         }
 
-        if (TryFindCyclePath(row, col, depRow, depCol, out var path)) {
-            cyclePath = path;
-            cyclePath.Add((depRow, depCol)); 
+        if (_dependents.ContainsKey((row, col)) && TryFindCyclePath((row, col), (depRow, depCol), cyclePath)) {
             return false;
         }
 
@@ -33,7 +31,7 @@ public class DependencyGraph {
 
     public IEnumerable<(int, int)> GetDependents(int row, int col) {
         if (_dependents.TryGetValue((row, col), out var dependents)) {
-            return dependents;
+            return dependents.ToArray();
         }
         return Enumerable.Empty<(int, int)>();
     }
@@ -43,48 +41,32 @@ public class DependencyGraph {
             foreach (var provider in providers) {
                 if (_dependents.TryGetValue(provider, out var consumers)) {
                     consumers.Remove((row, col));
+                    if (consumers.Count == 0) _dependents.Remove(provider);
                 }
             }
             _dependencies.Remove((row, col));
         }
     }
 
-    private bool TryFindCyclePath(int targetRow, int targetCol, int startRow, int startCol, out List<(int, int)> path) {
-        path = new List<(int, int)>();
+    private bool TryFindCyclePath((int, int) target, (int, int) start, List<(int, int)> path) {
+        var parents = new Dictionary<(int, int), (int, int)> { [start] = start };
         var stack = new Stack<(int, int)>();
-        
-        var parents = new Dictionary<(int, int), (int, int)>();
+        stack.Push(start);
 
-        stack.Push((startRow, startCol));
-        parents[(startRow, startCol)] = (-1, -1); 
-
-        while (stack.Count > 0) {
-            var current = stack.Pop();
-
-            if (current.Item1 == targetRow && current.Item2 == targetCol) {
-                ReconstructPath(parents, (startRow, startCol), (targetRow, targetCol), path);
+        while (stack.TryPop(out var current)) {
+            if (current == target) {
+                for (var node = target; node != start; node = parents[node]) {
+                    path.Add(node);
+                }
+                path.Add(start);
                 return true;
             }
 
-            if (_dependencies.TryGetValue(current, out var nextNodes)) {
-                foreach (var node in nextNodes) {
-                    if (!parents.ContainsKey(node)) {
-                        parents[node] = current;
-                        stack.Push(node);
-                    }
-                }
+            if (!_dependencies.TryGetValue(current, out var nextNodes)) continue;
+            foreach (var node in nextNodes) {
+                if (parents.TryAdd(node, current)) stack.Push(node);
             }
         }
-
         return false;
-    }
-
-    private void ReconstructPath(Dictionary<(int, int), (int, int)> parents, (int, int) start, (int, int) end, List<(int, int)> path) {
-        var current = end;
-        while (current != start && current != (-1, -1)) {
-            path.Add(current);
-            current = parents[current];
-        }
-        path.Add(start);
     }
 }
