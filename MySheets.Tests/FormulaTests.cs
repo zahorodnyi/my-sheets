@@ -662,7 +662,7 @@ public class FormulaTests {
     public void MixedOperatorsHighPrecision() {
         var sheet = new Worksheet();
         sheet.SetCell(0, 0, "=10/3");
-        Assert.Equal(10.0 / 3.0, (double)sheet.GetCell(0, 0).Value, 5);
+        Assert.Equal(10.0 / 3.0, Assert.IsType<double>(sheet.GetCell(0, 0).Value), 5);
     }
 
     [Fact]
