@@ -1,17 +1,14 @@
 using System;
-using System.Linq;
-using System.Text.RegularExpressions;
+using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Avalonia.Input.Platform;
-using MySheets.Core.Common;
+
 using MySheets.UI.ViewModels.SheetEditor;
-using ColumnViewModel = MySheets.UI.ViewModels.SheetEditor.ColumnViewModel;
-using RowViewModel = MySheets.UI.ViewModels.SheetEditor.RowViewModel;
-using SheetViewModel = MySheets.UI.ViewModels.SheetEditor.SheetViewModel;
 
 namespace MySheets.UI.Views;
 
@@ -37,7 +34,8 @@ public partial class SheetView : UserControl {
     private CellViewModel? _editingCellViewModel;
     private string _originalExpression = string.Empty;
 
-    private readonly char[] _operators = new[] { '+', '-', '*', '/', '(', '=', ',', '&' };
+    private TextBox? _formulaBar;
+    private SheetViewModel? _observedSheet;
 
     public SheetView() {
         InitializeComponent();
@@ -69,49 +67,84 @@ public partial class SheetView : UserControl {
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) {
         base.OnAttachedToVisualTree(e);
-        if (MainWindow.GlobalFormulaBar != null) {
-            MainWindow.GlobalFormulaBar.KeyDown += OnEditorKeyDown;
-            MainWindow.GlobalFormulaBar.TextInput += OnEditorTextInput;
-            MainWindow.GlobalFormulaBar.GotFocus += OnGlobalBarGotFocus;
-            MainWindow.GlobalFormulaBar.TextChanged += OnGlobalBarTextChanged;
+        DataContextChanged += OnSheetChanged;
+        ObserveSheet(DataContext as SheetViewModel);
+        _formulaBar = (TopLevel.GetTopLevel(this) as MainWindow)?.FormulaBarControl;
+        if (_formulaBar != null) {
+            _formulaBar.KeyDown += OnEditorKeyDown;
+            _formulaBar.TextInput += OnEditorTextInput;
+            _formulaBar.GotFocus += OnFormulaBarGotFocus;
+            _formulaBar.TextChanged += OnFormulaBarTextChanged;
         }
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) {
+        DataContextChanged -= OnSheetChanged;
+        ObserveSheet(null);
+        if (_formulaBar != null) {
+            _formulaBar.KeyDown -= OnEditorKeyDown;
+            _formulaBar.TextInput -= OnEditorTextInput;
+            _formulaBar.GotFocus -= OnFormulaBarGotFocus;
+            _formulaBar.TextChanged -= OnFormulaBarTextChanged;
+        }
+        _formulaBar = null;
         base.OnDetachedFromVisualTree(e);
-        if (MainWindow.GlobalFormulaBar != null) {
-            MainWindow.GlobalFormulaBar.KeyDown -= OnEditorKeyDown;
-            MainWindow.GlobalFormulaBar.TextInput -= OnEditorTextInput;
-            MainWindow.GlobalFormulaBar.GotFocus -= OnGlobalBarGotFocus;
-            MainWindow.GlobalFormulaBar.TextChanged -= OnGlobalBarTextChanged;
-        }
     }
-    
+
+    private void OnSheetChanged(object? sender, EventArgs e) => ObserveSheet(DataContext as SheetViewModel);
+
+    private void ObserveSheet(SheetViewModel? sheet)
+    {
+        if (_observedSheet != null) _observedSheet.PropertyChanged -= OnSheetPropertyChanged;
+        _observedSheet = sheet;
+        if (sheet != null) sheet.PropertyChanged += OnSheetPropertyChanged;
+        SyncActiveCell();
+    }
+
+    private void OnSheetPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SheetViewModel.SelectedCell)) SyncActiveCell();
+    }
+
+    private void SyncActiveCell()
+    {
+        var cell = _observedSheet?.SelectedCell;
+        _anchorRowIndex = cell?.Row ?? -1;
+        _anchorColIndex = cell?.Col ?? -1;
+        if (_editingCellViewModel != cell)
+        {
+            _editingCellViewModel = null;
+            FloatingEditor.IsVisible = false;
+        }
+        if (_observedSheet != null) UpdateActiveCellVisual(_observedSheet);
+        else ActiveCellBorder.IsVisible = false;
+    }
+
     private void OnFloatingEditorTextChanged(object? sender, TextChangedEventArgs e) {
-        if (_isSyncingText || MainWindow.GlobalFormulaBar == null) return;
+        if (_isSyncingText || _formulaBar == null) return;
 
         try {
             _isSyncingText = true;
-            MainWindow.GlobalFormulaBar.Text = FloatingEditor.Text;
+            _formulaBar.Text = FloatingEditor.Text;
         } 
         finally {
             _isSyncingText = false;
         }
     }
 
-    private void OnGlobalBarTextChanged(object? sender, TextChangedEventArgs e) {
-        if (_isSyncingText || !FloatingEditor.IsVisible) return;
+    private void OnFormulaBarTextChanged(object? sender, TextChangedEventArgs e) {
+        if (_isSyncingText || !FloatingEditor.IsVisible || _formulaBar == null) return;
 
         try {
             _isSyncingText = true;
-            FloatingEditor.Text = MainWindow.GlobalFormulaBar.Text;
+            FloatingEditor.Text = _formulaBar.Text;
         } 
         finally {
             _isSyncingText = false;
         }
     }
 
-    private void OnGlobalBarGotFocus(object? sender, GotFocusEventArgs e) {
+    private void OnFormulaBarGotFocus(object? sender, GotFocusEventArgs e) {
         if (ValidationPopup.IsVisible) return;
 
         if (DataContext is SheetViewModel vm && vm.SelectedCell != null) {
@@ -160,7 +193,7 @@ public partial class SheetView : UserControl {
     private TextBox? GetActiveEditor() {
         if (FloatingEditor.IsVisible && FloatingEditor.IsFocused) return FloatingEditor;
         
-        var globalBar = MainWindow.GlobalFormulaBar;
+        var globalBar = _formulaBar;
         if (globalBar != null) {
             if (globalBar.IsFocused) return globalBar;
             if (FloatingEditor.IsVisible) return FloatingEditor;
@@ -212,7 +245,7 @@ public partial class SheetView : UserControl {
                                    (e.KeyModifiers & KeyModifiers.Meta) != 0;
         
         bool isEditing = (FloatingEditor.IsVisible && FloatingEditor.IsFocused) || 
-                         (MainWindow.GlobalFormulaBar != null && MainWindow.GlobalFormulaBar.IsFocused);
+                         (_formulaBar != null && _formulaBar.IsFocused);
 
         if (!isEditing && !FloatingEditor.IsVisible && DataContext is SheetViewModel vm) {
              
@@ -222,26 +255,21 @@ public partial class SheetView : UserControl {
                  return;
              }
 
-             if (_isCommandModifierActive) {
-                 var topLevel = TopLevel.GetTopLevel(this);
-                 if (topLevel?.Clipboard != null) {
-                     if (e.Key == Key.C) {
-                         string text = vm.CopySelection();
-                         await topLevel.Clipboard.SetTextAsync(text);
-                         e.Handled = true;
-                         return;
-                     } 
-                     else if (e.Key == Key.V) {
-                         var text = await topLevel.Clipboard.GetTextAsync();
-                         
-                         if (!string.IsNullOrEmpty(text)) {
-                             vm.PasteData(text);
-                         }
-                         e.Handled = true;
-                         return;
-                     }
-                 }
-             }
+            if (_isCommandModifierActive && e.Key is Key.C or Key.V &&
+                TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            {
+                e.Handled = true;
+                try
+                {
+                    if (e.Key == Key.C) await clipboard.SetTextAsync(vm.CopySelection());
+                    else if (await clipboard.TryGetTextAsync() is { } text && DataContext == vm) vm.PasteData(text);
+                }
+                catch (Exception ex)
+                {
+                    Debug.WriteLine(ex);
+                }
+                return;
+            }
 
              int r = _anchorRowIndex;
              int c = _anchorColIndex;
@@ -284,18 +312,13 @@ public partial class SheetView : UserControl {
             if (r != -1 && c != -1) {
                 bool isSelfClick = (r == _anchorRowIndex && c == _anchorColIndex);
 
-                bool allowRefSelection = false;
-                if (!isSelfClick && activeEditor != null && activeEditor.Text?.StartsWith("=") == true) {
-                    var (tokenType, _, _) = GetTokenContext(activeEditor);
-                    if (tokenType == TokenType.Operator || tokenType == TokenType.Reference) {
-                        allowRefSelection = true;
-                    }
-                }
-
-                if (allowRefSelection) {
+                if (!isSelfClick && activeEditor != null &&
+                    FormulaReferenceHelper.GetTokenContext(activeEditor.Text, activeEditor.CaretIndex) != null)
+                {
+                    _capturedControl = panel;
                     _refAnchorRow = r;
                     _refAnchorCol = c;
-                    HandleFormulaRefSelection(activeEditor!, r, c, vm, isDrag: false);
+                    HandleFormulaRefSelection(activeEditor, r, c, vm);
                     _isSelecting = true;
                     e.Pointer.Capture(panel);
                     e.Handled = true;
@@ -334,98 +357,18 @@ public partial class SheetView : UserControl {
         }
     }
 
-    private void HandleFormulaRefSelection(TextBox editor, int r, int c, SheetViewModel vm, bool isDrag) {
-        if (editor.Text == null) return; 
-        
-        string newRef;
-        if (isDrag && (_refAnchorRow != r || _refAnchorCol != c)) {
-             string startCol = CellReferenceUtility.GetColumnName(_refAnchorCol);
-             string endCol = CellReferenceUtility.GetColumnName(c);
-             newRef = $"{startCol}{_refAnchorRow + 1}:{endCol}{r + 1}";
-        } 
-        else {
-             _refAnchorRow = r;
-             _refAnchorCol = c;
-             newRef = $"{CellReferenceUtility.GetColumnName(c)}{r + 1}";
-        }
+    private void HandleFormulaRefSelection(TextBox editor, int row, int col, SheetViewModel vm)
+    {
+        if (editor.Text is not { } text ||
+            FormulaReferenceHelper.GetTokenContext(text, editor.CaretIndex) is not { } token) return;
 
-        var (tokenType, start, length) = GetTokenContext(editor);
-        string currentText = editor.Text; 
-        
-        if (tokenType == TokenType.Reference) {
-             currentText = currentText.Remove(start, length);
-             currentText = currentText.Insert(start, newRef);
-             editor.Text = currentText;
-             editor.CaretIndex = start + newRef.Length;
-        } 
-        else {
-             currentText = currentText.Insert(editor.CaretIndex, newRef);
-             editor.Text = currentText;
-             editor.CaretIndex = editor.CaretIndex + newRef.Length;
-        }
-
-        if (newRef.Contains(":")) {
-             vm.ShowRefSelection(_refAnchorRow, _refAnchorCol, r, c);
-        } 
-        else {
-             vm.ShowRefSelection(r, c);
-        }
-        
+        var result = FormulaReferenceHelper.Replace(text, token, _refAnchorRow, _refAnchorCol, row, col);
+        editor.Text = result.Text;
+        editor.CaretIndex = result.Caret;
+        vm.ShowRefSelection(_refAnchorRow, _refAnchorCol, row, col);
         editor.Focus();
     }
 
-    private enum TokenType { None, Operator, Reference, Number }
-
-    private (TokenType type, int start, int length) GetTokenContext(TextBox editor) {
-        string text = editor.Text ?? "";
-        int caret = editor.CaretIndex;
-        if (caret < 0) caret = 0;
-        if (caret > text.Length) caret = text.Length;
-
-        if (caret == 0) return (TokenType.None, 0, 0);
-
-        if (caret > 0 && caret <= text.Length) {
-            int checkIndex = caret - 1;
-            while (checkIndex >= 0 && char.IsWhiteSpace(text[checkIndex])) {
-                checkIndex--;
-            }
-            
-            if (checkIndex < 0) return (TokenType.None, 0, 0);
-
-            char prevChar = text[checkIndex];
-            
-            if (_operators.Contains(prevChar)) {
-                return (TokenType.Operator, caret, 0);
-            }
-
-            if (char.IsLetterOrDigit(prevChar) || prevChar == '$') {
-                int start = caret - 1;
-                while (start > 0 && (char.IsLetterOrDigit(text[start - 1]) || text[start - 1] == ':' || text[start - 1] == '$')) {
-                    start--;
-                }
-
-                int end = caret;
-                while (end < text.Length && (char.IsLetterOrDigit(text[end]) || text[end] == ':' || text[end] == '$')) {
-                    end++;
-                }
-
-                string token = text.Substring(start, end - start);
-                
-                if (Regex.IsMatch(token, @"^[0-9]+$")) {
-                    return (TokenType.Number, start, token.Length);
-                }
-                
-                if (Regex.IsMatch(token, @"^(\$?[A-Za-z]+\$?[0-9]+)(:(\$?[A-Za-z]+\$?[0-9]+))?$")) {
-                    return (TokenType.Reference, start, token.Length);
-                }
-
-                return (TokenType.None, start, token.Length);
-            }
-        }
-
-        return (TokenType.None, caret, 0);
-    }
-    
     private void ActivateFloatingEditor(int r, int c, SheetViewModel vm, bool setFocus) {
         if (r < 0 || r >= vm.Rows.Count) return;
         var row = vm.Rows[r];
@@ -446,8 +389,8 @@ public partial class SheetView : UserControl {
         FloatingEditor.Text = cell.Expression;
         FloatingEditor.IsVisible = true;
         
-        if (MainWindow.GlobalFormulaBar != null) {
-            MainWindow.GlobalFormulaBar.Text = cell.Expression;
+        if (_formulaBar != null) {
+            _formulaBar.Text = cell.Expression;
         }
         
         if (setFocus) {
@@ -457,11 +400,11 @@ public partial class SheetView : UserControl {
     }
 
     private bool TryCommitEditor() {
-        if (!FloatingEditor.IsVisible && (MainWindow.GlobalFormulaBar == null || !MainWindow.GlobalFormulaBar.IsFocused)) {
+        if (!FloatingEditor.IsVisible && (_formulaBar == null || !_formulaBar.IsFocused)) {
             return true;
         }
 
-        string newExpression = FloatingEditor.IsVisible ? FloatingEditor.Text ?? "" : MainWindow.GlobalFormulaBar?.Text ?? "";
+        string newExpression = FloatingEditor.IsVisible ? FloatingEditor.Text ?? "" : _formulaBar?.Text ?? "";
 
         if (DataContext is SheetViewModel vm) {
             vm.HideRefSelection(); 
@@ -493,22 +436,22 @@ public partial class SheetView : UserControl {
         }
         
         if (_editingCellViewModel != null) {
-            if (MainWindow.GlobalFormulaBar != null) {
-                MainWindow.GlobalFormulaBar.Text = _originalExpression;
+            if (_formulaBar != null) {
+                _formulaBar.Text = _originalExpression;
             }
             
             FloatingEditor.IsVisible = false;
             _editingCellViewModel = null;
             this.Focus();
         }
-        else if (MainWindow.GlobalFormulaBar != null && MainWindow.GlobalFormulaBar.IsFocused) {
-            MainWindow.GlobalFormulaBar.Text = _originalExpression;
+        else if (_formulaBar != null && _formulaBar.IsFocused) {
+            _formulaBar.Text = _originalExpression;
             this.Focus();
         }
     }
 
     private void OnEditorLostFocus(object? sender, RoutedEventArgs e) {
-        if (MainWindow.GlobalFormulaBar != null && MainWindow.GlobalFormulaBar.IsFocused) return;
+        if (_formulaBar != null && _formulaBar.IsFocused) return;
         
         if (ValidationPopup.IsVisible) return;
 
@@ -531,8 +474,8 @@ public partial class SheetView : UserControl {
         if (FloatingEditor.IsVisible) {
             FloatingEditor.Focus();
         } 
-        else if (MainWindow.GlobalFormulaBar != null && MainWindow.GlobalFormulaBar.IsFocused) {
-            MainWindow.GlobalFormulaBar.Focus();
+        else if (_formulaBar != null && _formulaBar.IsFocused) {
+            _formulaBar.Focus();
         }
     }
 
@@ -545,6 +488,7 @@ public partial class SheetView : UserControl {
             var delta = currentPosition.X - _lastMousePosition.X;
             _targetColumn.Width = Math.Max(30, _targetColumn.Width + delta);
             _lastMousePosition = currentPosition;
+            vm.UpdateSelectionGeometry();
             UpdateActiveCellVisual(vm);
             
         } 
@@ -554,6 +498,7 @@ public partial class SheetView : UserControl {
             _targetRow.Height = Math.Max(20, _targetRow.Height + delta);
             _targetRow.IsHeightManual = true;
             _lastMousePosition = currentPosition;
+            vm.UpdateSelectionGeometry();
             UpdateActiveCellVisual(vm);
 
         } 
@@ -568,7 +513,7 @@ public partial class SheetView : UserControl {
                 bool isFormulaMode = activeEditor != null && activeEditor.Text?.StartsWith("=") == true;
                 
                 if (isFormulaMode && (_refAnchorRow != -1)) {
-                    HandleFormulaRefSelection(activeEditor!, r, c, vm, isDrag: true);
+                    HandleFormulaRefSelection(activeEditor!, r, c, vm);
                 } 
                 else {
                     vm.UpdateSelection(r, c);
@@ -614,7 +559,8 @@ public partial class SheetView : UserControl {
     }
 
     private void UpdateActiveCellVisual(SheetViewModel vm) {
-        if (_anchorRowIndex == -1 || _anchorColIndex == -1) {
+        if (_anchorRowIndex < 0 || _anchorRowIndex >= vm.Rows.Count ||
+            _anchorColIndex < 0 || _anchorColIndex >= vm.ColumnHeaders.Count) {
             ActiveCellBorder.IsVisible = false;
             return;
         }

@@ -10,7 +10,7 @@
         x:Class="MySheets.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         x:Name="RootWindow"
-        Title="MySheets.UI">
+        Title="MySheets">
 
     <Design.DataContext>
         <vm:MainWindowViewModel/>
@@ -19,7 +19,6 @@
     <Window.Resources>
         <converters:AlignmentToIconConverter x:Key="AlignConverter"/>
         <converters:StringToBrushConverter x:Key="StringToBrushConverter"/>
-        <converters:ColorEqualityConverter x:Key="ColorEqualityConverter"/>
     </Window.Resources>
 
     <Window.Styles>

@@ -1,3 +1,5 @@
+using System;
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -10,17 +12,16 @@ using System.Globalization;
 namespace MySheets.UI.Views;
 
 public partial class MainWindow : Window {
-    public static TextBox? GlobalFormulaBar { get; private set; }
+    internal TextBox FormulaBarControl => FormulaBar;
 
-    public MainWindow() {
+    public MainWindow()
+    {
         InitializeComponent();
-        GlobalFormulaBar = this.FindControl<TextBox>("FormulaBar");
     }
 
-    private void OnFormulaBarGotFocus(object? sender, global::Avalonia.Input.GotFocusEventArgs e) {
-    }
-
-    private async void OnOpenFileClick(object? sender, RoutedEventArgs e) {
+    private async void OnOpenFileClick(object? sender, RoutedEventArgs e) { 
+        try
+        {
         var topLevel = TopLevel.GetTopLevel(this);
         if (topLevel == null) return;
 
@@ -37,13 +38,27 @@ public partial class MainWindow : Window {
         if (files.Count >= 1 && DataContext is MainWindowViewModel vm) {
             vm.LoadData(files[0].Path.LocalPath);
         }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
     }
 
-    private async void OnSaveFileClick(object? sender, RoutedEventArgs e) {
+    private async void OnSaveFileClick(object? sender, RoutedEventArgs e) { 
+        try
+        {
         await SaveFileAs();
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
     }
 
-    private async void OnSaveClick(object? sender, RoutedEventArgs e) {
+    private async void OnSaveClick(object? sender, RoutedEventArgs e) { 
+        try
+        {
         if (DataContext is MainWindowViewModel vm) {
             if (vm.ActiveSheet != null && !string.IsNullOrEmpty(vm.ActiveSheet.FilePath)) {
                 vm.SaveCurrentSheetCommand.Execute(null);
@@ -51,6 +66,11 @@ public partial class MainWindow : Window {
             else {
                 await SaveFileAs();
             }
+        }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
         }
     }
 
@@ -76,7 +96,7 @@ public partial class MainWindow : Window {
     private void OnInsertFunctionClick(object? sender, RoutedEventArgs e) {
         if (sender is Control control && control.Tag is string functionName) {
             if (DataContext is MainWindowViewModel vm && vm.ActiveSheet?.SelectedCell != null) {
-                string formula = $"={functionName.ToUpper()}()";
+                string formula = $"={functionName.ToUpperInvariant()}()";
                 
                 vm.ActiveSheet.SelectedCell.Expression = formula;
 
@@ -94,7 +114,7 @@ public partial class MainWindow : Window {
             if (sender is TextBox tb && double.TryParse(tb.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out double val)) {
                 if (DataContext is MainWindowViewModel vm) {
                     vm.CurrentFontSize = val;
-                    tb.Text = val.ToString(CultureInfo.InvariantCulture); 
+                    tb.Text = vm.CurrentFontSize.ToString(CultureInfo.InvariantCulture); 
                     e.Handled = true;
                     this.Focus(); 
                 }
