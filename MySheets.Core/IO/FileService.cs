@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ClosedXML.Excel;
@@ -6,8 +7,8 @@ using MySheets.Core.Domain;
 namespace MySheets.Core.IO;
 
 public record CellDto(
-    int Row, 
-    int Col, 
+    int Row,
+    int Col,
     string Expression,
     double FontSize,
     bool IsBold,
@@ -25,28 +26,32 @@ public class SheetDto {
 }
 
 public class FileService {
-    private const double PxToPoints = 0.75; 
-    private const double PxToCharWidth = 1.0 / 7.0; 
+    private const double PxToPoints = 0.75;
+    private const double PxToCharWidth = 1.0 / 7.0;
+
+    private static readonly JsonSerializerOptions JsonOptions = new() {
+        WriteIndented = true,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
+    };
+
+    private static bool ShouldSave(Cell cell) =>
+        cell.Expression.Length > 0 || cell.IsBold || cell.IsItalic ||
+        cell.FontSize != CellDefaults.FontSize ||
+        cell.TextColor != CellDefaults.TextColor ||
+        cell.BackgroundColor != CellDefaults.BackgroundColor ||
+        cell.BorderThickness != CellDefaults.BorderThickness ||
+        cell.TextAlignment != CellDefaults.TextAlignment;
 
     public void Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
             SaveAsXlsx(path, cells, rowHeights, colWidths);
-        } 
+        }
         else {
             var cellDtos = cells
-                .Where(c => 
-                    !string.IsNullOrEmpty(c.Expression) ||
-                    c.FontSize != CellDefaults.FontSize ||
-                    c.IsBold ||
-                    c.IsItalic ||
-                    c.TextColor != CellDefaults.TextColor ||
-                    c.BackgroundColor != CellDefaults.BackgroundColor ||
-                    c.BorderThickness != CellDefaults.BorderThickness ||
-                    c.TextAlignment != CellDefaults.TextAlignment
-                )
+                .Where(ShouldSave)
                 .Select(c => new CellDto(
-                    c.Row, 
-                    c.Col, 
+                    c.Row,
+                    c.Col,
                     c.Expression,
                     c.FontSize,
                     c.IsBold,
@@ -62,117 +67,94 @@ public class FileService {
                 RowHeights = rowHeights,
                 ColumnWidths = colWidths
             };
-                
-            var options = new JsonSerializerOptions { 
-                WriteIndented = true,
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull 
-            };
-            var json = JsonSerializer.Serialize(sheetData, options);
+
+            var json = JsonSerializer.Serialize(sheetData, JsonOptions);
             File.WriteAllText(path, json);
         }
     }
 
-    private void SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
-        XLWorkbook workbook;
-        bool isExisting = File.Exists(path);
-        
-        try {
-            if (isExisting) {
-                workbook = new XLWorkbook(path);
-            } 
-            else {
-                workbook = new XLWorkbook();
-            }
-        } 
-        catch {
-            workbook = new XLWorkbook();
+    private static void SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
+        using var workbook = File.Exists(path) && new FileInfo(path).Length > 0
+            ? new XLWorkbook(path)
+            : new XLWorkbook();
+        var worksheetName = "Sheet1";
+        IXLWorksheet worksheet;
+
+        if (workbook.Worksheets.TryGetWorksheet(worksheetName, out var existingSheet)) {
+            worksheet = existingSheet;
+            worksheet.Clear();
+        }
+        else {
+            worksheet = workbook.Worksheets.Add(worksheetName);
         }
 
-        using (workbook) {
-            var worksheetName = "Sheet1";
-            IXLWorksheet worksheet;
-
-            if (workbook.Worksheets.TryGetWorksheet(worksheetName, out var existingSheet)) {
-                worksheet = existingSheet;
-                worksheet.Clear(); 
-            } 
-            else {
-                worksheet = workbook.Worksheets.Add(worksheetName);
-            }
-
-            foreach (var kvp in rowHeights) {
-                worksheet.Row(kvp.Key + 1).Height = kvp.Value * PxToPoints;
-            }
-
-            foreach (var kvp in colWidths) {
-                worksheet.Column(kvp.Key + 1).Width = kvp.Value * PxToCharWidth;
-            }
-
-            foreach (var cell in cells) {
-                bool hasContent = !string.IsNullOrEmpty(cell.Expression);
-                bool hasStyle = cell.BackgroundColor != CellDefaults.BackgroundColor || 
-                                cell.BorderThickness != CellDefaults.BorderThickness ||
-                                cell.IsBold || cell.IsItalic || cell.FontSize != CellDefaults.FontSize;
-
-                if (!hasContent && !hasStyle) continue;
-
-                var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
-
-                if (cell.Type == CellType.Formula) {
-                    string formula = cell.Expression.StartsWith("=") ? cell.Expression.Substring(1) : cell.Expression;
-                    xlCell.FormulaA1 = formula;
-                } 
-                else {
-                    xlCell.Value = cell.Expression;
-                }
-
-                if (cell.IsBold) xlCell.Style.Font.Bold = true;
-                if (cell.IsItalic) xlCell.Style.Font.Italic = true;
-                if (cell.FontSize > 0) xlCell.Style.Font.FontSize = cell.FontSize;
-                
-                if (!string.IsNullOrEmpty(cell.TextColor) && cell.TextColor != CellDefaults.TextColor) {
-                    try {
-                        string colorHex = FixHexColor(cell.TextColor);
-                        xlCell.Style.Font.FontColor = XLColor.FromHtml(colorHex);
-                    } 
-                    catch {  }
-                }
-                
-                if (!string.IsNullOrEmpty(cell.BackgroundColor) && cell.BackgroundColor != CellDefaults.BackgroundColor) {
-                    try {
-                        string colorHex = FixHexColor(cell.BackgroundColor);
-                        xlCell.Style.Fill.BackgroundColor = XLColor.FromHtml(colorHex);
-                    } 
-                    catch {  }
-                }
-                
-                xlCell.Style.Alignment.Horizontal = cell.TextAlignment switch {
-                    "Center" => XLAlignmentHorizontalValues.Center,
-                    "Right" => XLAlignmentHorizontalValues.Right,
-                    _ => XLAlignmentHorizontalValues.Left
-                };
-                
-                if (cell.BorderThickness != CellDefaults.BorderThickness && !string.IsNullOrEmpty(cell.BorderThickness)) {
-                    var parts = cell.BorderThickness.Split(',');
-                    
-                    if (parts.Length == 4 && double.TryParse(parts[0], out double l) && double.TryParse(parts[1], out double t) && double.TryParse(parts[2], out double r) && double.TryParse(parts[3], out double b)) {
-                        if (l > 0) { xlCell.Style.Border.LeftBorder = XLBorderStyleValues.Thin; xlCell.Style.Border.LeftBorderColor = XLColor.Black; }
-                        if (t > 0) { xlCell.Style.Border.TopBorder = XLBorderStyleValues.Thin; xlCell.Style.Border.TopBorderColor = XLColor.Black; }
-                        if (r > 0) { xlCell.Style.Border.RightBorder = XLBorderStyleValues.Thin; xlCell.Style.Border.RightBorderColor = XLColor.Black; }
-                        if (b > 0) { xlCell.Style.Border.BottomBorder = XLBorderStyleValues.Thin; xlCell.Style.Border.BottomBorderColor = XLColor.Black; }
-                    }
-                }
-            }
-            
-            workbook.SaveAs(path);
+        foreach (var kvp in rowHeights) {
+            worksheet.Row(kvp.Key + 1).Height = kvp.Value * PxToPoints;
         }
+
+        foreach (var kvp in colWidths) {
+            worksheet.Column(kvp.Key + 1).Width = kvp.Value * PxToCharWidth;
+        }
+
+        foreach (var cell in cells.Where(ShouldSave)) {
+            var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
+
+            if (cell.Type == CellType.Formula) {
+                xlCell.FormulaA1 = cell.Expression[1..];
+            }
+            else if (cell.Type == CellType.Number && cell.Value is double number && double.IsFinite(number)) {
+                xlCell.Value = number;
+            }
+            else {
+                xlCell.Value = cell.Expression;
+            }
+
+            if (cell.IsBold) xlCell.Style.Font.Bold = true;
+            if (cell.IsItalic) xlCell.Style.Font.Italic = true;
+            if (cell.FontSize > 0) xlCell.Style.Font.FontSize = cell.FontSize;
+
+            if (cell.TextColor != CellDefaults.TextColor && ParseColor(cell.TextColor) is { } text) {
+                xlCell.Style.Font.FontColor = text;
+            }
+            if (cell.BackgroundColor != CellDefaults.BackgroundColor && ParseColor(cell.BackgroundColor) is { } fill) {
+                xlCell.Style.Fill.BackgroundColor = fill;
+            }
+
+            xlCell.Style.Alignment.Horizontal = cell.TextAlignment switch {
+                "Center" => XLAlignmentHorizontalValues.Center,
+                "Right" => XLAlignmentHorizontalValues.Right,
+                _ => XLAlignmentHorizontalValues.Left
+            };
+
+            if (cell.BorderThickness != CellDefaults.BorderThickness && !string.IsNullOrEmpty(cell.BorderThickness)) {
+                var parts = cell.BorderThickness.Split(',');
+
+                if (parts.Length != 4) continue;
+                var border = xlCell.Style.Border;
+                border.LeftBorder = BorderStyle(parts[0]);
+                border.TopBorder = BorderStyle(parts[1]);
+                border.RightBorder = BorderStyle(parts[2]);
+                border.BottomBorder = BorderStyle(parts[3]);
+            }
+        }
+
+        workbook.SaveAs(path);
     }
 
-    private string FixHexColor(string hex) {
-        if (hex.Length == 9 && hex.StartsWith("#")) {
-            return "#" + hex.Substring(3);
+    private static XLBorderStyleValues BorderStyle(string thickness) =>
+        double.TryParse(thickness, NumberStyles.Float, CultureInfo.InvariantCulture, out var width) && width > 0
+            ? XLBorderStyleValues.Thin
+            : XLBorderStyleValues.None;
+
+    private static XLColor? ParseColor(string hex) {
+        if (string.IsNullOrEmpty(hex)) return null;
+        if (hex.Length == 9 && hex.StartsWith('#')) hex = "#" + hex[3..];
+        try {
+            return XLColor.FromHtml(hex);
         }
-        return hex;
+        catch (Exception ex) when (ex is ArgumentException or FormatException) {
+            return null;
+        }
     }
 
     public SheetDto Load(string path) {
@@ -183,99 +165,59 @@ public class FileService {
         }
 
         var json = File.ReadAllText(path);
-        try {
-            var sheetDto = JsonSerializer.Deserialize<SheetDto>(json);
-            if (sheetDto != null) return sheetDto;
-        } 
-        catch { }
-
-        var oldCells = JsonSerializer.Deserialize<IEnumerable<CellDto>>(json) ?? new List<CellDto>();
-        return new SheetDto { Cells = oldCells.ToList() };
+        if (json.AsSpan().TrimStart().StartsWith("[")) {
+            return new SheetDto { Cells = JsonSerializer.Deserialize<List<CellDto>>(json, JsonOptions) ?? [] };
+        }
+        return JsonSerializer.Deserialize<SheetDto>(json, JsonOptions) ?? new SheetDto();
     }
 
-    private SheetDto LoadFromXlsx(string path) {
+    private static SheetDto LoadFromXlsx(string path) {
         var result = new SheetDto();
         using var workbook = new XLWorkbook(path);
-        var worksheet = workbook.Worksheets.FirstOrDefault() ?? workbook.Worksheet(1);
+        var worksheet = workbook.Worksheet(1);
 
-        var usedRows = worksheet.RowsUsed();
-        foreach(var row in usedRows) {
+        foreach (var row in worksheet.Rows()) {
             result.RowHeights[row.RowNumber() - 1] = row.Height / PxToPoints;
         }
-
-        var usedCols = worksheet.ColumnsUsed();
-        foreach(var col in usedCols) {
+        foreach (var col in worksheet.Columns()) {
             result.ColumnWidths[col.ColumnNumber() - 1] = col.Width / PxToCharWidth;
         }
 
-        var range = worksheet.RangeUsed();
-        if (range != null) {
-            foreach (var cell in range.Cells()) {
-                int row = cell.Address.RowNumber - 1; 
-                int col = cell.Address.ColumnNumber - 1;
+        foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats)) {
+            string expression = cell.HasFormula
+                ? "=" + cell.FormulaA1
+                : cell.Value.ToString(CultureInfo.InvariantCulture);
 
-                string expression;
-                
-                if (cell.HasFormula) {
-                    expression = "=" + cell.FormulaA1;
-                } 
-                else {
-                    expression = cell.Value.ToString();
-                }
+            var style = cell.Style;
+            var border = style.Border;
+            string thickness = string.Join(",", Side(border.LeftBorder), Side(border.TopBorder),
+                Side(border.RightBorder), Side(border.BottomBorder));
 
-                var style = cell.Style;
-
-                string bgColor = CellDefaults.BackgroundColor;
-                if (style.Fill.BackgroundColor != XLColor.NoColor) {
-                    try {
-                        var c = style.Fill.BackgroundColor.Color;
-                        bgColor = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-                    }
-                    catch { }
-                }
-                
-                string textColor = CellDefaults.TextColor;
-                if (style.Font.FontColor != XLColor.NoColor) {
-                    try {
-                        var c = style.Font.FontColor.Color;
-                        textColor = $"#{c.R:X2}{c.G:X2}{c.B:X2}";
-                    }
-                    catch { }
-                }
-
-                double fontSize = style.Font.FontSize;
-                bool isBold = style.Font.Bold;
-                bool isItalic = style.Font.Italic;
-                string align = style.Alignment.Horizontal.ToString();
-
-                double bLeft = style.Border.LeftBorder != XLBorderStyleValues.None ? 1 : 0;
-                double bTop = style.Border.TopBorder != XLBorderStyleValues.None ? 1 : 0;
-                double bRight = style.Border.RightBorder != XLBorderStyleValues.None ? 1 : 0;
-                double bBottom = style.Border.BottomBorder != XLBorderStyleValues.None ? 1 : 0;
-                
-                string borderThickness = $"{bLeft},{bTop},{bRight},{bBottom}";
-
-                if (string.IsNullOrEmpty(expression) && 
-                    bgColor == CellDefaults.BackgroundColor && 
-                    borderThickness == "0,0,0,0") { 
-                    continue;
-                }
-
-                result.Cells.Add(new CellDto(
-                    row, 
-                    col, 
-                    expression,
-                    fontSize,
-                    isBold,
-                    isItalic,
-                    textColor,
-                    bgColor,
-                    borderThickness,
-                    align
-                ));
-            }
+            result.Cells.Add(new CellDto(
+                cell.Address.RowNumber - 1,
+                cell.Address.ColumnNumber - 1,
+                expression,
+                style.Font.FontSize,
+                style.Font.Bold,
+                style.Font.Italic,
+                ReadColor(style.Font.FontColor, CellDefaults.TextColor),
+                style.Fill.PatternType == XLFillPatternValues.None
+                    ? CellDefaults.BackgroundColor
+                    : ReadColor(style.Fill.BackgroundColor, CellDefaults.BackgroundColor),
+                thickness == "0,0,0,0" ? CellDefaults.BorderThickness : thickness,
+                style.Alignment.Horizontal == XLAlignmentHorizontalValues.General
+                    ? CellDefaults.TextAlignment
+                    : style.Alignment.Horizontal.ToString()
+            ));
         }
-        
         return result;
+    }
+
+    private static string Side(XLBorderStyleValues border) => border == XLBorderStyleValues.None ? "0" : "1";
+
+    private static string ReadColor(XLColor color, string fallback) {
+        if (color == XLColor.NoColor || color.ColorType == XLColorType.Theme) return fallback;
+        var rgb = color.Color;
+        return $"#{rgb.R:X2}{rgb.G:X2}{rgb.B:X2}";
     }
 }
