@@ -1,10 +1,11 @@
+using MySheets.Core.Common;
 using System;
 using Avalonia;
 using Avalonia.Layout; 
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MySheets.Core.Domain;
-using MySheets.Core.Common;
+
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
@@ -18,13 +19,6 @@ public class CellViewModel : ObservableObject {
         _sheet = sheet;
         _parentVm = parentVm;
         Column = column;
-        _sheet.CellStateChanged += OnCellStateChanged;
-    }
-
-    private void OnCellStateChanged(int row, int col) {
-        if (row == _model.Row && col == _model.Col) {
-            OnPropertyChanged(nameof(Value));
-        }
     }
 
     public ColumnViewModel Column { get; }
@@ -114,19 +108,48 @@ public class CellViewModel : ObservableObject {
 
     public FontStyle FontStyle => IsItalic ? FontStyle.Italic : FontStyle.Normal;
     
-    public IBrush Foreground => Brush.Parse(_model.TextColor);
-    
-    public IBrush Background => Brush.Parse(_model.BackgroundColor);
+    public string TextColor => _model.TextColor;
+    public string BackgroundColor => _model.BackgroundColor;
+    public string RawBorderThickness => _model.BorderThickness;
+    public string RawTextAlignment => _model.TextAlignment;
 
-    public Thickness BorderThickness {
-        get {
-            if (_model.BorderThickness == "0,0,1,1") {
-                return new Thickness(0);
-            }
-            return Thickness.Parse(_model.BorderThickness);
+    public IBrush Foreground => ParseBrush(TextColor, Brushes.Black);
+    public IBrush Background => ParseBrush(BackgroundColor, Brushes.Transparent);
+
+    internal static IBrush ParseBrush(string? text, IBrush fallback)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return fallback;
+        try
+        {
+            return Brush.Parse(text);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+        {
+            return fallback;
         }
     }
-    
+
+    public Thickness BorderThickness
+    {
+        get
+        {
+            var text = RawBorderThickness;
+            if (string.IsNullOrWhiteSpace(text) || text == SheetStyleDefaults.BorderThickness) return default;
+            try
+            {
+                var border = Thickness.Parse(text);
+                return IsValid(border.Left) && IsValid(border.Top) && IsValid(border.Right) && IsValid(border.Bottom)
+                    ? border : default;
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+            {
+                return default;
+            }
+
+            static bool IsValid(double side) => double.IsFinite(side) && side >= 0;
+        }
+    }
+
     public HorizontalAlignment CellAlignment {
         get {
             return _model.TextAlignment switch {
@@ -186,6 +209,8 @@ public class CellViewModel : ObservableObject {
     }
     
     public void Refresh() {
+        OnPropertyChanged(nameof(IsBold));
+        OnPropertyChanged(nameof(IsItalic));
         OnPropertyChanged(nameof(Value));
         OnPropertyChanged(nameof(Expression));
         OnPropertyChanged(nameof(FontSize));
