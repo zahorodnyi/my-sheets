@@ -5,14 +5,16 @@ using Avalonia.Layout;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-internal sealed class InternalClipboardData {
+internal sealed class InternalClipboardData
+{
     public string TsvContent { get; set; } = string.Empty;
     public List<CellClipboardModel> Cells { get; set; } = new();
     public int RowCount { get; set; }
     public int ColCount { get; set; }
 }
 
-internal sealed class CellClipboardModel {
+internal sealed class CellClipboardModel
+{
     public int RelRow { get; set; }
     public int RelCol { get; set; }
     public string Expression { get; set; } = string.Empty;
@@ -33,26 +35,30 @@ internal static class SheetClipboard
     {
         var (r1, r2, c1, c2) = range;
         var sb = new StringBuilder();
-        var clipboardData = new InternalClipboardData {
+        var clipboardData = new InternalClipboardData
+        {
             RowCount = r2 - r1 + 1,
             ColCount = c2 - c1 + 1
         };
 
-        for (int r = r1; r <= r2; r++) {
-
+        for (int r = r1; r <= r2; r++)
+        {
             var row = sheet.Rows[r];
-            
-            for (int c = c1; c <= c2; c++) {
 
-                
+            for (int c = c1; c <= c2; c++)
+            {
                 var cellVm = row.Cells[c];
-                
-                string val = cellVm.Expression;
-                val = val.Replace("\t", " ").ReplaceLineEndings(" "); 
-                sb.Append(val);
-                if (c < c2) sb.Append("\t");
 
-                clipboardData.Cells.Add(new CellClipboardModel {
+                string val = cellVm.Expression;
+                val = val.Replace("\t", " ").ReplaceLineEndings(" ");
+                sb.Append(val);
+                if (c < c2)
+                {
+                    sb.Append("\t");
+                }
+
+                clipboardData.Cells.Add(new CellClipboardModel
+                {
                     RelRow = r - r1,
                     RelCol = c - c1,
                     Expression = cellVm.Expression,
@@ -65,14 +71,17 @@ internal static class SheetClipboard
                     TextAlignment = cellVm.RawTextAlignment
                 });
             }
-            if (r < r2) sb.Append("\r\n");
+            if (r < r2)
+            {
+                sb.Append("\r\n");
+            }
         }
 
         string tsv = sb.ToString();
         clipboardData.TsvContent = tsv;
-        
+
         _internalClipboard = clipboardData;
-        
+
         return tsv;
     }
 
@@ -80,31 +89,33 @@ internal static class SheetClipboard
     {
         if (_internalClipboard is { } data && data.TsvContent == text)
         {
-                foreach (var item in data.Cells) {
-                    int targetRow = startRow + item.RelRow;
-                    int targetCol = startCol + item.RelCol;
+            foreach (var item in data.Cells)
+            {
+                int targetRow = startRow + item.RelRow;
+                int targetCol = startCol + item.RelCol;
 
-                    if (targetRow < sheet.Rows.Count && targetCol < sheet.ColumnHeaders.Count) {
-                        var cell = sheet.Rows[targetRow].Cells[targetCol];
-                        cell.Expression = item.Expression;
-                        cell.SetBackgroundColor(item.BackgroundColor);
-                        cell.SetTextColor(item.TextColor);
-                        cell.IsBold = item.IsBold;
-                        cell.IsItalic = item.IsItalic;
-                        cell.FontSize = item.FontSize;
-                        cell.SetBorder(item.BorderThickness);
-                        if (Enum.TryParse<HorizontalAlignment>(item.TextAlignment, out var align)) {
-                            cell.CellAlignment = align;
-                        }
+                if (targetRow < sheet.Rows.Count && targetCol < sheet.ColumnHeaders.Count)
+                {
+                    var cell = sheet.Rows[targetRow].Cells[targetCol];
+                    cell.Expression = item.Expression;
+                    cell.SetBackgroundColor(item.BackgroundColor);
+                    cell.SetTextColor(item.TextColor);
+                    cell.IsBold = item.IsBold;
+                    cell.IsItalic = item.IsItalic;
+                    cell.FontSize = item.FontSize;
+                    cell.SetBorder(item.BorderThickness);
+                    if (Enum.TryParse<HorizontalAlignment>(item.TextAlignment, out var align))
+                    {
+                        cell.CellAlignment = align;
                     }
                 }
-                
-                sheet.UpdateSelection(
-                    Math.Min(sheet.Rows.Count - 1, startRow + data.RowCount - 1),
-                    Math.Min(sheet.ColumnHeaders.Count - 1, startCol + data.ColCount - 1)
-                );
             }
 
+            sheet.UpdateSelection(
+                Math.Min(sheet.Rows.Count - 1, startRow + data.RowCount - 1),
+                Math.Min(sheet.ColumnHeaders.Count - 1, startCol + data.ColCount - 1)
+            );
+        }
         else
         {
             PasteText(sheet, text, startRow, startCol);
@@ -114,7 +125,10 @@ internal static class SheetClipboard
     private static void PasteText(SheetViewModel sheet, string text, int startRow, int startCol)
     {
         var lines = text.ReplaceLineEndings("\n").TrimEnd('\n');
-        if (lines.Length == 0) return;
+        if (lines.Length == 0)
+        {
+            return;
+        }
 
         int endRow = startRow;
         int endCol = startCol;
@@ -125,9 +139,15 @@ internal static class SheetClipboard
             {
                 sheet.Rows[endRow].Cells[col].Expression = value.Trim();
                 endCol = Math.Max(endCol, col);
-                if (++col == sheet.ColumnHeaders.Count) break;
+                if (++col == sheet.ColumnHeaders.Count)
+                {
+                    break;
+                }
             }
-            if (++endRow == sheet.Rows.Count) break;
+            if (++endRow == sheet.Rows.Count)
+            {
+                break;
+            }
         }
         sheet.UpdateSelection(endRow - 1, endCol);
     }

@@ -11,18 +11,39 @@ internal static partial class FormulaReferenceHelper
 
     public static (int Start, int Length)? GetTokenContext(string? text, int caret)
     {
-        if (string.IsNullOrEmpty(text) || text[0] != '=') return null;
+        if (string.IsNullOrEmpty(text) || text[0] != '=')
+        {
+            return null;
+        }
         caret = Math.Clamp(caret, 0, text.Length);
         int index = caret - 1;
-        while (index >= 0 && char.IsWhiteSpace(text[index])) index--;
-        if (index < 0) return null;
-        if ("+-*/(=,&".Contains(text[index])) return (caret, 0);
+        while (index >= 0 && char.IsWhiteSpace(text[index]))
+        {
+            index--;
+        }
+        if (index < 0)
+        {
+            return null;
+        }
+        if ("+-*/(=,&".Contains(text[index]))
+        {
+            return (caret, 0);
+        }
 
         int start = index;
         int end = index + 1;
-        while (start > 0 && IsReferenceChar(text[start - 1])) start--;
-        while (end < text.Length && IsReferenceChar(text[end])) end++;
-        if (!ReferencePattern().IsMatch(text.AsSpan(start, end - start))) return null;
+        while (start > 0 && IsReferenceChar(text[start - 1]))
+        {
+            start--;
+        }
+        while (end < text.Length && IsReferenceChar(text[end]))
+        {
+            end++;
+        }
+        if (!ReferencePattern().IsMatch(text.AsSpan(start, end - start)))
+        {
+            return null;
+        }
         return (start, end - start);
     }
 
