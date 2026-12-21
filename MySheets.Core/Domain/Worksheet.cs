@@ -5,18 +5,25 @@ using MySheets.Core.Common;
 
 namespace MySheets.Core.Domain;
 
-public class Worksheet {
+public partial class Worksheet {
     private readonly Dictionary<(int Row, int Col), Cell> _cells = new();
+    // Only formulas whose edges were rejected need to be retried after edits.
+    private readonly HashSet<Cell> _blocked = new();
+
+    [GeneratedRegex(@"[A-Za-z]+[1-9][0-9]*:[A-Za-z]+[1-9][0-9]*")]
+    private static partial Regex RangeRegex();
+
     private readonly FormulaEvaluator _evaluator = new();
-    
+
     public DependencyGraph DependencyGraph { get; private set; } = new();
-    
+
     public event Action<int, int>? CellStateChanged;
 
     public IEnumerable<Cell> Cells => _cells.Values;
 
     public void Clear() {
         _cells.Clear();
+        _blocked.Clear();
         DependencyGraph = new DependencyGraph();
     }
 
@@ -30,131 +37,93 @@ public class Worksheet {
         return newCell;
     }
 
-    public bool IsFormulaValid(string formula) {
-        if (string.IsNullOrEmpty(formula) || !formula.StartsWith("=")) return true;
-        try {
-            var result = _evaluator.Evaluate(formula, _ => 1.0);
-            
-            if (result is string s && s == "#ERROR!") return false;
-            
-            return true;
-        } 
-        catch {
-            return false;
-        }
-    }
+    public bool IsFormulaValid(string formula) =>
+        string.IsNullOrEmpty(formula) || !formula.StartsWith('=') || _evaluator.IsValid(formula);
 
     public void SetCell(int row, int col, string value) {
-        DependencyGraph.ClearDependencies(row, col);
         var cell = GetCell(row, col);
+        DependencyGraph.ClearDependencies(row, col);
+        _blocked.Remove(cell);
         cell.Expression = value;
+        if (cell.Type == CellType.Formula) UpdateCellInternal(cell);
 
-        UpdateCellInternal(row, col, cell);
-        
         CellStateChanged?.Invoke(row, col);
         Recalculate(row, col);
         RecoverCyclicCells();
     }
 
-    private void UpdateCellInternal(int row, int col, Cell cell) {
-        if (cell.Expression.StartsWith("=")) {
-            bool hasCycle = false;
-            List<(int, int)> cyclePath = new();
-            var referencesToAdd = new HashSet<(int, int)>();
+    private void UpdateCellInternal(Cell cell) {
+        if (!_evaluator.IsValid(cell.Expression)) {
+            cell.Value = "#ERROR!";
+            return;
+        }
 
-            foreach (var reference in CellReferenceUtility.ExtractReferences(cell.Expression)) {
-                referencesToAdd.Add(reference);
-            }
+        var references = CellReferenceUtility.ExtractReferences(cell.Expression)
+            .Concat(RangeRegex().Matches(cell.Expression)
+                .SelectMany(match => CellReferenceUtility.ParseRange(match.Value)));
 
-            var rangeRegex = new Regex(@"([A-Za-z]+[0-9]+):([A-Za-z]+[0-9]+)");
-            foreach (Match match in rangeRegex.Matches(cell.Expression)) {
-                try {
-                    foreach (var refPoint in CellReferenceUtility.ParseRange(match.Value)) {
-                        referencesToAdd.Add(refPoint);
-                    }
-                } 
-                catch {  }
-            }
-
-            foreach (var reference in referencesToAdd) {
-                if (!DependencyGraph.TryAddDependency(row, col, reference.Item1, reference.Item2, out var path)) {
-                    hasCycle = true;
-                    cyclePath = path;
-                    break;
-                }
-            }
-
-            if (hasCycle) {
+        foreach (var (row, col) in references.Distinct()) {
+            if (!DependencyGraph.TryAddDependency(cell.Row, cell.Col, row, col, out _)) {
+                DependencyGraph.ClearDependencies(cell.Row, cell.Col);
+                _blocked.Add(cell);
                 cell.Value = "#CYCLE!";
-                foreach (var (cRow, cCol) in cyclePath) {
-                    var cycleCell = GetCell(cRow, cCol);
-                    cycleCell.Value = "#CYCLE!";
-                    CellStateChanged?.Invoke(cRow, cCol);
-                }
-            } 
-            else {
-                cell.Value = _evaluator.Evaluate(cell.Expression, GetCellValue);
-            }
-        } 
-        else {
-            if (double.TryParse(cell.Expression, NumberStyles.Any, CultureInfo.InvariantCulture, out double numberResult)) {
-                cell.Value = numberResult;
-            } 
-            else {
-                cell.Value = cell.Expression;
+                return;
             }
         }
+
+        cell.Value = _evaluator.Evaluate(cell.Expression, GetCellValue);
     }
 
     private void RecoverCyclicCells() {
-        var cyclicCells = _cells.Values
-            .Where(c => c.Value is string s && s == "#CYCLE!")
-            .ToList();
+        int remaining = _blocked.Count;
+        while (remaining-- > 0 && _blocked.Count > 0) {
+            int before = _blocked.Count;
+            foreach (var cell in _blocked.ToArray()) {
+                _blocked.Remove(cell);
+                UpdateCellInternal(cell);
+                if (_blocked.Contains(cell)) continue;
 
-        foreach (var cell in cyclicCells) {
-            DependencyGraph.ClearDependencies(cell.Row, cell.Col);
-            UpdateCellInternal(cell.Row, cell.Col, cell);
-            
-            if (cell.Value is not string || (string)cell.Value != "#CYCLE!") {
                 CellStateChanged?.Invoke(cell.Row, cell.Col);
                 Recalculate(cell.Row, cell.Col);
             }
+            if (_blocked.Count == before) break;
         }
     }
 
     private void Recalculate(int row, int col) {
-        foreach (var dependent in DependencyGraph.GetDependents(row, col)) {
-            var cell = GetCell(dependent.Item1, dependent.Item2);
-            
-            if (cell.Type == CellType.Formula) {
+        // Count incoming edges within the affected subgraph only. A shorter path
+        // to a shared dependent must not trigger it before its other inputs settle.
+        var pending = new Dictionary<(int Row, int Col), int> { [(row, col)] = 0 };
+        var queue = new Queue<(int Row, int Col)>();
+        queue.Enqueue((row, col));
+        while (queue.TryDequeue(out var node)) {
+            foreach (var next in DependencyGraph.GetDependents(node.Row, node.Col)) {
+                if (pending.TryAdd(next, 0)) queue.Enqueue(next);
+                pending[next]++;
+            }
+        }
+
+        queue.Enqueue((row, col));
+        while (queue.TryDequeue(out var node)) {
+            foreach (var next in DependencyGraph.GetDependents(node.Row, node.Col)) {
+                if (--pending[next] != 0) continue;
+                var cell = _cells[next];
                 cell.Value = _evaluator.Evaluate(cell.Expression, GetCellValue);
-                
-                CellStateChanged?.Invoke(dependent.Item1, dependent.Item2);
-                Recalculate(dependent.Item1, dependent.Item2);
+                CellStateChanged?.Invoke(cell.Row, cell.Col);
+                queue.Enqueue(next);
             }
         }
     }
 
     private object GetCellValue(string cellReference) {
-        try {
-            var (row, col) = CellReferenceUtility.ParseReference(cellReference);
-            var cell = GetCell(row, col);
-            
-            if (cell.Value is string s && s == "#CYCLE!") return "#CYCLE!";
-
-            if (cell.Value is double d) return d;
-            if (cell.Value is int i) return i;
-            if (cell.Value == null) return 0.0;
-            
-            if (double.TryParse(cell.Value.ToString(), NumberStyles.Any, CultureInfo.InvariantCulture, out double res)) {
-                return res;
-            }
-            
-            return 0.0; 
-        } 
-        catch {
-            throw new Exception("Invalid reference");
-        }
+        if (!_cells.TryGetValue(CellReferenceUtility.ParseReference(cellReference), out var cell)) return 0.0;
+        return cell.Value switch {
+            "#CYCLE!" or "#ERROR!" => cell.Value,
+            double number => number,
+            int integer => (double)integer,
+            string text when double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number) => number,
+            _ => 0.0
+        };
     }
 
     public int ActiveCellCount => _cells.Count;
