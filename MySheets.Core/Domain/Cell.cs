@@ -17,44 +17,37 @@ public class Cell {
     public string Expression {
         get => _expression;
         set {
-            _expression = value;
+            _expression = value ?? string.Empty;
             DetermineType();
         }
     }
     public object? Value { get; set; }
-    public double FontSize { get; set; } = 12.0; 
+    public double FontSize { get; set; } = CellDefaults.FontSize;
     public bool IsBold { get; set; }
     public bool IsItalic { get; set; }
-    public string TextColor { get; set; } = "#000000"; 
-    public string BackgroundColor { get; set; } = "Transparent";
-    public string BorderThickness { get; set; } = "0,0,1,1";
-    public string TextAlignment { get; set; } = "Left";
+    public string TextColor { get; set; } = CellDefaults.TextColor;
+    public string BackgroundColor { get; set; } = CellDefaults.BackgroundColor;
+    public string BorderThickness { get; set; } = CellDefaults.BorderThickness;
+    public string TextAlignment { get; set; } = CellDefaults.TextAlignment;
 
     public CellType Type { get; private set; }
 
     public Cell(int row, int column) {
-        if (row < 0 || column < 0) {
-            throw new ArgumentOutOfRangeException(nameof(row), "Coordinates cannot be negative.");
-
-        }
+        ArgumentOutOfRangeException.ThrowIfNegative(row);
+        ArgumentOutOfRangeException.ThrowIfNegative(column);
         Row = row;
         Col = column;
         DetermineType();
     }
 
     private void DetermineType() {
-        if (string.IsNullOrEmpty(Expression)) {
-            Type = CellType.Text;
-            return;
-        }
-
         if (Expression.StartsWith('=')) {
             Type = CellType.Formula;
-        } 
+        }
         else if (double.TryParse(Expression, NumberStyles.Any, CultureInfo.InvariantCulture, out double numberResult)) {
             Type = CellType.Number;
-            Value = numberResult; 
-        } 
+            Value = numberResult;
+        }
         else {
             Type = CellType.Text;
             Value = Expression;

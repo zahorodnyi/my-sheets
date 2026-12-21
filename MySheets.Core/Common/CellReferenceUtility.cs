@@ -2,30 +2,31 @@ using System.Text.RegularExpressions;
 
 namespace MySheets.Core.Common;
 
-public static class CellReferenceUtility {
-    private static readonly Regex ReferenceRegex = new(@"([A-Za-z]+)([0-9]+)");
+public static partial class CellReferenceUtility {
+    [GeneratedRegex(@"\A([A-Za-z]+)([1-9][0-9]*)\z")]
+    private static partial Regex ReferenceRegex();
+
+    [GeneratedRegex(@"(?<![\w:])[A-Za-z]+[1-9][0-9]*(?![\w:])")]
+    private static partial Regex StandaloneReferenceRegex();
 
     public static (int Row, int Col) ParseReference(string reference) {
-        var match = ReferenceRegex.Match(reference);
-        if (!match.Success) {
-            throw new ArgumentException($"Invalid cell reference: {reference}");
+        var match = ReferenceRegex().Match(reference);
+        if (!match.Success || !int.TryParse(match.Groups[2].Value, out var row)) {
+            throw new ArgumentException("Invalid cell reference.", nameof(reference));
         }
 
-        var colStr = match.Groups[1].Value.ToUpper();
-        var rowStr = match.Groups[2].Value;
-
-        var colIndex = GetColumnIndex(colStr);
-        var rowIndex = int.Parse(rowStr) - 1;
-
-        return (rowIndex, colIndex);
+        long column = 0;
+        foreach (char c in match.Groups[1].ValueSpan) {
+            column = column * 26 + char.ToUpperInvariant(c) - 'A' + 1;
+            if (column - 1 > int.MaxValue) {
+                throw new ArgumentException("Column out of range.", nameof(reference));
+            }
+        }
+        return (row - 1, (int)(column - 1));
     }
 
     public static IEnumerable<(int Row, int Col)> ExtractReferences(string formula) {
-        var matches = ReferenceRegex.Matches(formula);
-        foreach (Match match in matches) {
-            if (match.Index > 0 && formula[match.Index - 1] == ':') continue; 
-            if (match.Index + match.Length < formula.Length && formula[match.Index + match.Length] == ':') continue;
-            
+        foreach (Match match in StandaloneReferenceRegex().Matches(formula)) {
             yield return ParseReference(match.Value);
         }
     }
@@ -43,29 +44,19 @@ public static class CellReferenceUtility {
         int c2 = Math.Max(start.Col, end.Col);
 
         for (int r = r1; r <= r2; r++) {
-            for (int c = c1; c <= c2; c++) {
-                yield return (r, c);
+            for (long c = c1; c <= c2; c++) {
+                yield return (r, (int)c);
             }
         }
     }
 
     public static string GetColumnName(int index) {
-        int dividend = index + 1;
-        string columnName = string.Empty;
-        while (dividend > 0) {
-            int modulo = (dividend - 1) % 26;
-            columnName = Convert.ToChar(65 + modulo).ToString() + columnName;
-            dividend = (int)((dividend - modulo) / 26);
+        ArgumentOutOfRangeException.ThrowIfNegative(index);
+        string name = string.Empty;
+        for (long n = (long)index + 1; n > 0; n /= 26) {
+            n--;
+            name = (char)('A' + n % 26) + name;
         }
-        return columnName;
-    }
-
-    private static int GetColumnIndex(string columnName) {
-        int sum = 0;
-        foreach (var c in columnName) {
-            sum *= 26;
-            sum += (c - 'A' + 1);
-        }
-        return sum - 1;
+        return name;
     }
 }

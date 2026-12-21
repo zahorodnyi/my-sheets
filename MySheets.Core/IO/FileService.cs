@@ -25,12 +25,6 @@ public class SheetDto {
 }
 
 public class FileService {
-    private const double DefaultFontSize = 12.0;
-    private const string DefaultTextColor = "#000000";
-    private const string DefaultBackgroundColor = "Transparent";
-    private const string DefaultBorderThickness = "0,0,1,1";
-    private const string DefaultTextAlignment = "Left";
-
     private const double PxToPoints = 0.75; 
     private const double PxToCharWidth = 1.0 / 7.0; 
 
@@ -42,13 +36,13 @@ public class FileService {
             var cellDtos = cells
                 .Where(c => 
                     !string.IsNullOrEmpty(c.Expression) ||
-                    c.FontSize != DefaultFontSize ||
+                    c.FontSize != CellDefaults.FontSize ||
                     c.IsBold ||
                     c.IsItalic ||
-                    c.TextColor != DefaultTextColor ||
-                    c.BackgroundColor != DefaultBackgroundColor ||
-                    c.BorderThickness != DefaultBorderThickness ||
-                    c.TextAlignment != DefaultTextAlignment
+                    c.TextColor != CellDefaults.TextColor ||
+                    c.BackgroundColor != CellDefaults.BackgroundColor ||
+                    c.BorderThickness != CellDefaults.BorderThickness ||
+                    c.TextAlignment != CellDefaults.TextAlignment
                 )
                 .Select(c => new CellDto(
                     c.Row, 
@@ -116,9 +110,9 @@ public class FileService {
 
             foreach (var cell in cells) {
                 bool hasContent = !string.IsNullOrEmpty(cell.Expression);
-                bool hasStyle = cell.BackgroundColor != DefaultBackgroundColor || 
-                                cell.BorderThickness != DefaultBorderThickness ||
-                                cell.IsBold || cell.IsItalic || cell.FontSize != DefaultFontSize;
+                bool hasStyle = cell.BackgroundColor != CellDefaults.BackgroundColor || 
+                                cell.BorderThickness != CellDefaults.BorderThickness ||
+                                cell.IsBold || cell.IsItalic || cell.FontSize != CellDefaults.FontSize;
 
                 if (!hasContent && !hasStyle) continue;
 
@@ -136,7 +130,7 @@ public class FileService {
                 if (cell.IsItalic) xlCell.Style.Font.Italic = true;
                 if (cell.FontSize > 0) xlCell.Style.Font.FontSize = cell.FontSize;
                 
-                if (!string.IsNullOrEmpty(cell.TextColor) && cell.TextColor != DefaultTextColor) {
+                if (!string.IsNullOrEmpty(cell.TextColor) && cell.TextColor != CellDefaults.TextColor) {
                     try {
                         string colorHex = FixHexColor(cell.TextColor);
                         xlCell.Style.Font.FontColor = XLColor.FromHtml(colorHex);
@@ -144,7 +138,7 @@ public class FileService {
                     catch {  }
                 }
                 
-                if (!string.IsNullOrEmpty(cell.BackgroundColor) && cell.BackgroundColor != DefaultBackgroundColor) {
+                if (!string.IsNullOrEmpty(cell.BackgroundColor) && cell.BackgroundColor != CellDefaults.BackgroundColor) {
                     try {
                         string colorHex = FixHexColor(cell.BackgroundColor);
                         xlCell.Style.Fill.BackgroundColor = XLColor.FromHtml(colorHex);
@@ -158,7 +152,7 @@ public class FileService {
                     _ => XLAlignmentHorizontalValues.Left
                 };
                 
-                if (cell.BorderThickness != DefaultBorderThickness && !string.IsNullOrEmpty(cell.BorderThickness)) {
+                if (cell.BorderThickness != CellDefaults.BorderThickness && !string.IsNullOrEmpty(cell.BorderThickness)) {
                     var parts = cell.BorderThickness.Split(',');
                     
                     if (parts.Length == 4 && double.TryParse(parts[0], out double l) && double.TryParse(parts[1], out double t) && double.TryParse(parts[2], out double r) && double.TryParse(parts[3], out double b)) {
@@ -231,7 +225,7 @@ public class FileService {
 
                 var style = cell.Style;
 
-                string bgColor = DefaultBackgroundColor;
+                string bgColor = CellDefaults.BackgroundColor;
                 if (style.Fill.BackgroundColor != XLColor.NoColor) {
                     try {
                         var c = style.Fill.BackgroundColor.Color;
@@ -240,7 +234,7 @@ public class FileService {
                     catch { }
                 }
                 
-                string textColor = DefaultTextColor;
+                string textColor = CellDefaults.TextColor;
                 if (style.Font.FontColor != XLColor.NoColor) {
                     try {
                         var c = style.Font.FontColor.Color;
@@ -262,7 +256,7 @@ public class FileService {
                 string borderThickness = $"{bLeft},{bTop},{bRight},{bBottom}";
 
                 if (string.IsNullOrEmpty(expression) && 
-                    bgColor == DefaultBackgroundColor && 
+                    bgColor == CellDefaults.BackgroundColor && 
                     borderThickness == "0,0,0,0") { 
                     continue;
                 }
