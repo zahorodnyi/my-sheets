@@ -72,21 +72,7 @@ public partial class SheetViewModel : ObservableObject {
         ColumnHeaders = new ObservableCollection<ColumnViewModel>();
         Rows = new ObservableCollection<RowViewModel>();
 
-        const int RowCount = 50;
-        const int ColCount = 25;
-
-        for (int c = 0; c < ColCount; c++) {
-            ColumnHeaders.Add(new ColumnViewModel(MainWindowViewModel.GetColumnName(c)));
-        }
-
-        for (var r = 0; r < RowCount; r++) {
-            var rowCells = new List<CellViewModel>();
-            for (var c = 0; c < ColCount; c++) {
-                var cellModel = Worksheet.GetCell(r, c);
-                rowCells.Add(new CellViewModel(cellModel, Worksheet, ColumnHeaders[c], this));
-            }
-            Rows.Add(new RowViewModel(rowCells, r + 1));
-        }
+        EnsureGridSize(50, 25);
 
         Worksheet.CellStateChanged += OnCellStateChanged;
         History.StateChanged += (s, e) => {
@@ -105,38 +91,67 @@ public partial class SheetViewModel : ObservableObject {
     private bool CanRedo() => History.CanRedo;
 
     private void OnCellStateChanged(int row, int col) {
-        if (row < Rows.Count && col < Rows[row].Cells.Count) {
+        if (IsInGrid(row, col)) {
              var vm = Rows[row].Cells[col];
              vm.Refresh();
         }
     }
 
-    public void StartSelection(int row, int col) {
-        _anchorRow = row;
-        _anchorCol = col;
-        
-        if (row >= 0 && row < Rows.Count && col >= 0 && col < Rows[row].Cells.Count) {
-            SelectedCell = Rows[row].Cells[col];
+    public void EnsureGridSize(int minRows, int minCols)
+    {
+        while (ColumnHeaders.Count < minCols) AddColumn();
+        while (Rows.Count < minRows) AddRow();
+    }
+
+    private bool IsInGrid(int row, int col) =>
+        row >= 0 && row < Rows.Count && col >= 0 && col < ColumnHeaders.Count;
+
+    private void RestoreSelection()
+    {
+        HideRefSelection();
+        if (Rows.Count == 0 || ColumnHeaders.Count == 0)
+        {
+            ClearActiveHeaders();
+            SelectedCell = null;
+            _anchorRow = _currentRow = _anchorCol = _currentCol = 0;
+            SelectionX = SelectionY = SelectionWidth = SelectionHeight = 0;
+            IsSelectionVisible = false;
+            CurrentAddress = string.Empty;
+            return;
         }
-        
+        if (SelectedCell == null) return;
+
+        int endRow = Math.Min(_currentRow, Rows.Count - 1);
+        int endCol = Math.Min(_currentCol, ColumnHeaders.Count - 1);
+        StartSelection(Math.Min(_anchorRow, Rows.Count - 1), Math.Min(_anchorCol, ColumnHeaders.Count - 1));
+        UpdateSelection(endRow, endCol);
+    }
+
+    private void ClearActiveHeaders()
+    {
         if (_activeRowHeader != null) _activeRowHeader.IsActive = false;
         if (_activeColHeader != null) _activeColHeader.IsActive = false;
+        _activeRowHeader = null;
+        _activeColHeader = null;
+    }
 
-        if (row >= 0 && row < Rows.Count) {
-            _activeRowHeader = Rows[row];
-            _activeRowHeader.IsActive = true;
-        }
-        if (col >= 0 && col < ColumnHeaders.Count) {
-            _activeColHeader = ColumnHeaders[col];
-            _activeColHeader.IsActive = true;
-        }
-
+    public void StartSelection(int row, int col)
+    {
+        if (!IsInGrid(row, col)) return;
+        ClearActiveHeaders();
+        _anchorRow = row;
+        _anchorCol = col;
+        SelectedCell = Rows[row].Cells[col];
+        _activeRowHeader = Rows[row];
+        _activeColHeader = ColumnHeaders[col];
+        _activeRowHeader.IsActive = true;
+        _activeColHeader.IsActive = true;
         IsSelectionVisible = true;
         UpdateSelection(row, col);
     }
 
     public void UpdateSelection(int row, int col) {
-        if (row < 0 || col < 0) return;
+        if (!IsInGrid(row, col)) return;
         _currentRow = row;
         _currentCol = col;
         UpdateSelectionGeometry(row, col);
@@ -352,7 +367,6 @@ public partial class SheetViewModel : ObservableObject {
 
     [RelayCommand]
     public void AddRow() {
-        History.StartGroup();
         int rowIndex = Rows.Count;
         var rowCells = new List<CellViewModel>();
         for (int c = 0; c < ColumnHeaders.Count; c++) {
@@ -360,25 +374,24 @@ public partial class SheetViewModel : ObservableObject {
             rowCells.Add(new CellViewModel(cellModel, Worksheet, ColumnHeaders[c], this));
         }
         Rows.Add(new RowViewModel(rowCells, rowIndex + 1));
-        History.EndGroup();
     }
 
     [RelayCommand]
     public void RemoveRow() {
-        if (Rows.Count > 0) Rows.RemoveAt(Rows.Count - 1);
+        if (Rows.Count == 0) return;
+        Rows.RemoveAt(Rows.Count - 1);
+        RestoreSelection();
     }
 
     [RelayCommand]
     public void AddColumn() {
-        History.StartGroup();
         int colIndex = ColumnHeaders.Count;
-        var newColumn = new ColumnViewModel(MainWindowViewModel.GetColumnName(colIndex));
+        var newColumn = new ColumnViewModel(CellReferenceUtility.GetColumnName(colIndex));
         ColumnHeaders.Add(newColumn);
         for (int r = 0; r < Rows.Count; r++) {
             var cellModel = Worksheet.GetCell(r, colIndex);
             Rows[r].Cells.Add(new CellViewModel(cellModel, Worksheet, newColumn, this));
         }
-        History.EndGroup();
     }
 
     [RelayCommand]
@@ -389,6 +402,7 @@ public partial class SheetViewModel : ObservableObject {
             foreach (var row in Rows) {
                 if (row.Cells.Count > 0) row.Cells.RemoveAt(row.Cells.Count - 1);
             }
+            RestoreSelection();
         }
     }
     

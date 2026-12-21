@@ -7,7 +7,7 @@ using Avalonia.Layout;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MySheets.Core.IO;
-using MySheets.Core.Domain;
+using MySheets.UI.ViewModels.SheetEditor;
 
 namespace MySheets.UI.ViewModels;
 
@@ -15,23 +15,23 @@ public partial class MainWindowViewModel : ObservableObject {
     private readonly FileService _fileService;
     private int _untitledCount = 1;
 
-    public ObservableCollection<SheetEditor.SheetViewModel> Sheets { get; } = new();
+    public ObservableCollection<SheetViewModel> Sheets { get; } = new();
 
     [ObservableProperty] 
-    private SheetEditor.SheetViewModel? _activeSheet;
+    private SheetViewModel? _activeSheet;
 
     public double CurrentFontSize {
-        get => ActiveSheet?.SelectedCell?.FontSize ?? 12.0;
+        get => ActiveSheet?.SelectedCell?.FontSize ?? SheetStyleDefaults.FontSize;
         set {
-            if (ActiveSheet != null) {
-                ActiveSheet.SetFontSizeForSelection(value);
+            if (ActiveSheet != null && double.IsFinite(value) && value > 0) {
+                ActiveSheet.SetFontSizeForSelection(SheetStyleDefaults.NormalizeFontSize(value));
                 OnPropertyChanged();
             }
         }
     }
 
     public List<string> TextColors { get; } = new() {
-        "#000000", "#434343", "#666666", "#999999", "#FFFFFF", "#CC0000", 
+        SheetStyleDefaults.TextColor, "#434343", "#666666", "#999999", "#FFFFFF", "#CC0000", 
         "#E69138", "#F1C232", "#6AA84F", "#3D85C6", "#073763", "#674EA7"
     };
 
@@ -41,10 +41,10 @@ public partial class MainWindowViewModel : ObservableObject {
     };
 
     [ObservableProperty]
-    private string _currentTextColor = "#000000";
+    private string _currentTextColor = SheetStyleDefaults.TextColor;
 
     [ObservableProperty]
-    private string _currentFillColor = "Transparent";
+    private string _currentFillColor = SheetStyleDefaults.BackgroundColor;
 
 
     public MainWindowViewModel() {
@@ -52,31 +52,28 @@ public partial class MainWindowViewModel : ObservableObject {
         AddNewSheet();
     }
 
-    protected override void OnPropertyChanged(PropertyChangedEventArgs e) {
-        base.OnPropertyChanged(e);
-        if (e.PropertyName == nameof(ActiveSheet)) {
-            if (ActiveSheet != null) {
-                ActiveSheet.PropertyChanged += ActiveSheet_PropertyChanged;
-            }
-            OnPropertyChanged(nameof(CurrentFontSize));
-        }
+    partial void OnActiveSheetChanged(SheetViewModel? oldValue, SheetViewModel? newValue)
+    {
+        if (oldValue != null) oldValue.PropertyChanged -= ActiveSheetPropertyChanged;
+        if (newValue != null) newValue.PropertyChanged += ActiveSheetPropertyChanged;
+        OnPropertyChanged(nameof(CurrentFontSize));
     }
 
-    private void ActiveSheet_PropertyChanged(object? sender, PropertyChangedEventArgs e) {
-        if (e.PropertyName == nameof(SheetEditor.SheetViewModel.SelectedCell)) {
+    private void ActiveSheetPropertyChanged(object? sender, PropertyChangedEventArgs e) {
+        if (e.PropertyName == nameof(SheetViewModel.SelectedCell)) {
             OnPropertyChanged(nameof(CurrentFontSize));
         }
     }
 
     [RelayCommand]
     public void AddNewSheet() {
-        var newSheet = new SheetEditor.SheetViewModel($"Sheet{_untitledCount++}");
+        var newSheet = new SheetViewModel($"Sheet{_untitledCount++}");
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
     }
 
     [RelayCommand]
-    public void CloseSheet(SheetEditor.SheetViewModel sheet) {
+    public void CloseSheet(SheetViewModel sheet) {
         if (sheet == null) return;
 
         int index = Sheets.IndexOf(sheet);
@@ -86,7 +83,8 @@ public partial class MainWindowViewModel : ObservableObject {
 
         Sheets.Remove(sheet);
 
-        if (wasActive && Sheets.Count > 0) {
+        if (Sheets.Count == 0) { ActiveSheet = null; }
+        else if (wasActive) {
             int newIndex = Math.Min(index, Sheets.Count - 1);
             ActiveSheet = Sheets[newIndex];
         }
@@ -106,7 +104,7 @@ public partial class MainWindowViewModel : ObservableObject {
     private void IncreaseFontSize() {
         if (ActiveSheet != null) {
             double current = CurrentFontSize;
-            if (current < 72) {
+            if (current < SheetStyleDefaults.MaxFontSize) {
                 CurrentFontSize = current + 1;
             }
         }
@@ -116,7 +114,7 @@ public partial class MainWindowViewModel : ObservableObject {
     private void DecreaseFontSize() {
         if (ActiveSheet != null) {
             double current = CurrentFontSize;
-            if (current > 6) {
+            if (current > SheetStyleDefaults.MinFontSize) {
                 CurrentFontSize = current - 1;
             }
         }
@@ -150,9 +148,9 @@ public partial class MainWindowViewModel : ObservableObject {
 
     [RelayCommand]
     private void ResetTextColor() {
-        CurrentTextColor = "#000000";
+        CurrentTextColor = SheetStyleDefaults.TextColor;
         ActiveSheet?.ApplyStyleToSelection(cell => {
-            cell.SetTextColor("#000000");
+            cell.SetTextColor(SheetStyleDefaults.TextColor);
         });
     }
 
@@ -169,9 +167,9 @@ public partial class MainWindowViewModel : ObservableObject {
 
     [RelayCommand]
     private void ResetFillColor() {
-        CurrentFillColor = "Transparent";
+        CurrentFillColor = SheetStyleDefaults.BackgroundColor;
         ActiveSheet?.ApplyStyleToSelection(cell => {
-            cell.SetBackgroundColor("Transparent");
+            cell.SetBackgroundColor(SheetStyleDefaults.BackgroundColor);
         });
     }
     
@@ -181,16 +179,8 @@ public partial class MainWindowViewModel : ObservableObject {
     }
 
     [RelayCommand]
-    private void ToggleBorders() {
-        ActiveSheet?.ApplyStyleToSelection(cell => {
-            bool hasFullBorder = cell.BorderThickness.Left > 0;
-            cell.SetBorder(hasFullBorder ? "0,0,1,1" : "1,1,1,1");
-        });
-    }
-
-    [RelayCommand]
     private void SetAlignment(string alignmentStr) {
-        if (Enum.TryParse<Avalonia.Layout.HorizontalAlignment>(alignmentStr, true, out var align)) {
+        if (Enum.TryParse<HorizontalAlignment>(alignmentStr, true, out var align)) {
             ActiveSheet?.ApplyStyleToSelection(cell => {
                 cell.CellAlignment = align;
             });
@@ -227,34 +217,39 @@ public partial class MainWindowViewModel : ObservableObject {
         var sheetDto = _fileService.Load(path);
         
         var fileName = System.IO.Path.GetFileNameWithoutExtension(path);
-        var newSheet = new SheetEditor.SheetViewModel(fileName);
+        var newSheet = new SheetViewModel(fileName);
         
-        foreach (var cellDto in sheetDto.Cells) {
+        var cells = sheetDto.Cells.Where(cell => cell.Row >= 0 && cell.Col >= 0).ToList();
+        int lastRow = cells.Select(cell => cell.Row).Concat(sheetDto.RowHeights.Keys).DefaultIfEmpty(-1).Max();
+        int lastCol = cells.Select(cell => cell.Col).Concat(sheetDto.ColumnWidths.Keys).DefaultIfEmpty(-1).Max();
+        newSheet.EnsureGridSize(checked(lastRow + 1), checked(lastCol + 1));
+
+        foreach (var cellDto in cells) {
             var cell = newSheet.Worksheet.GetCell(cellDto.Row, cellDto.Col);
             
-            newSheet.Worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression);
+            newSheet.Worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression ?? string.Empty);
             
-            cell.FontSize = cellDto.FontSize;
+            cell.FontSize = SheetStyleDefaults.NormalizeFontSize(cellDto.FontSize);
             cell.IsBold = cellDto.IsBold;
             cell.IsItalic = cellDto.IsItalic;
-            cell.TextColor = cellDto.TextColor;
-            cell.BackgroundColor = cellDto.BackgroundColor;
-            cell.BorderThickness = cellDto.BorderThickness;
-            cell.TextAlignment = cellDto.TextAlignment;
+            cell.TextColor = cellDto.TextColor ?? SheetStyleDefaults.TextColor;
+            cell.BackgroundColor = cellDto.BackgroundColor ?? SheetStyleDefaults.BackgroundColor;
+            cell.BorderThickness = cellDto.BorderThickness ?? SheetStyleDefaults.BorderThickness;
+            cell.TextAlignment = cellDto.TextAlignment ?? "Left";
             
             var cellVm = newSheet.Rows[cellDto.Row].Cells[cellDto.Col];
             cellVm.Refresh();
         }
 
         foreach (var kvp in sheetDto.RowHeights) {
-            if (kvp.Key < newSheet.Rows.Count) {
+            if (kvp.Key >= 0 && double.IsFinite(kvp.Value) && kvp.Value > 0) {
                 newSheet.Rows[kvp.Key].Height = kvp.Value;
                 newSheet.Rows[kvp.Key].IsHeightManual = true;
             }
         }
 
         foreach (var kvp in sheetDto.ColumnWidths) {
-            if (kvp.Key < newSheet.ColumnHeaders.Count) {
+            if (kvp.Key >= 0 && double.IsFinite(kvp.Value) && kvp.Value > 0) {
                 newSheet.ColumnHeaders[kvp.Key].Width = kvp.Value;
             }
         }
@@ -262,16 +257,5 @@ public partial class MainWindowViewModel : ObservableObject {
         newSheet.FilePath = path;
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
-    }
-
-    public static string GetColumnName(int index) {
-        int dividend = index + 1;
-        string columnName = string.Empty;
-        while (dividend > 0) {
-            int modulo = (dividend - 1) % 26;
-            columnName = Convert.ToChar(65 + modulo).ToString() + columnName;
-            dividend = (int)((dividend - modulo) / 26);
-        }
-        return columnName;
     }
 }
