@@ -2,7 +2,6 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
-             xmlns:vm="using:MySheets.UI.ViewModels.SheetEditor"
              xmlns:sheetEditor="clr-namespace:MySheets.UI.ViewModels.SheetEditor"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="MySheets.UI.Views.SheetView"
@@ -34,7 +33,7 @@
             <ColumnDefinition Width="40"/> <ColumnDefinition Width="*"/> <ColumnDefinition Width="Auto"/>
         </Grid.ColumnDefinitions>
         <Grid.RowDefinitions>
-            <RowDefinition Height="25"/> <RowDefinition Height="*"/> 
+            <RowDefinition Height="25"/> <RowDefinition Height="*"/>
         </Grid.RowDefinitions>
 
         <Border Grid.Row="0" Grid.Column="0" Background="#F8F9FA" BorderBrush="#C0C0C0" BorderThickness="0,0,1,1" ZIndex="10"/>
@@ -97,19 +96,19 @@
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate x:DataType="sheetEditor:CellViewModel">
                                         <Panel Width="{Binding Column.Width}">
-                                            <Border BorderBrush="#D0D0D0" 
-                                                    BorderThickness="0,0,1,1" 
+                                            <Border BorderBrush="#D0D0D0"
+                                                    BorderThickness="0,0,1,1"
                                                     Background="{Binding Background}"/>
-                                            
-                                            <Border BorderBrush="Black" 
+
+                                            <Border BorderBrush="Black"
                                                     BorderThickness="{Binding BorderThickness}">
                                                 <Panel ClipToBounds="False">
-                                                    <TextBlock Text="{Binding Value}" 
+                                                    <TextBlock Text="{Binding Value}"
                                                                Foreground="{Binding Foreground}"
                                                                FontSize="{Binding FontSize}"
                                                                FontWeight="{Binding FontWeight}"
                                                                FontStyle="{Binding FontStyle}"
-                                                               VerticalAlignment="Center" 
+                                                               VerticalAlignment="Center"
                                                                HorizontalAlignment="{Binding CellAlignment}"
                                                                Padding="0,0,5,0"
                                                                Margin="9,0,0,0"/>
@@ -124,20 +123,20 @@
                 </ItemsControl>
 
                 <Canvas x:Name="OverlayCanvas">
-                    
-                    <Border BorderBrush="#1A73E8" BorderThickness="1" Background="#201A73E8" 
-                            IsVisible="{Binding IsSelectionVisible}" 
+
+                    <Border BorderBrush="#1A73E8" BorderThickness="1" Background="#201A73E8"
+                            IsVisible="{Binding IsSelectionVisible}"
                             IsHitTestVisible="False"
-                            Canvas.Left="{Binding SelectionX}" 
-                            Canvas.Top="{Binding SelectionY}" 
-                            Width="{Binding SelectionWidth}" 
+                            Canvas.Left="{Binding SelectionX}"
+                            Canvas.Top="{Binding SelectionY}"
+                            Width="{Binding SelectionWidth}"
                             Height="{Binding SelectionHeight}"/>
-                    
+
                     <Rectangle Stroke="#F29900" StrokeThickness="2" Fill="Transparent" RadiusX="2" RadiusY="2"
                                 IsVisible="{Binding IsRefSelectionVisible}" IsHitTestVisible="False" StrokeDashArray="4,2"
                                 Canvas.Left="{Binding RefSelectionX}" Canvas.Top="{Binding RefSelectionY}"
                                 Width="{Binding RefSelectionWidth}" Height="{Binding RefSelectionHeight}"/>
-                                
+
                     <Border x:Name="ActiveCellBorder"
                             BorderBrush="#1A73E8" BorderThickness="2" Background="Transparent"
                             IsHitTestVisible="False" IsVisible="False"/>
@@ -150,12 +149,12 @@
         </ScrollViewer>
 
         <Grid x:Name="ValidationPopup" Grid.RowSpan="2" Grid.ColumnSpan="3" Background="#50000000" IsVisible="False">
-            <Border Background="White" BorderBrush="#C0C0C0" BorderThickness="1" CornerRadius="4" 
-                    HorizontalAlignment="Center" VerticalAlignment="Center" 
+            <Border Background="White" BorderBrush="#C0C0C0" BorderThickness="1" CornerRadius="4"
+                    HorizontalAlignment="Center" VerticalAlignment="Center"
                     Padding="20" MinWidth="300" BoxShadow="0 4 10 0 #40000000">
                 <StackPanel Spacing="15">
                     <TextBlock Text="⚠️ Invalid Formula" FontWeight="Bold" FontSize="16" Foreground="#D93025"/>
-                    <TextBlock Text="It looks as though your formula has an error. If you don't want to enter a formula, begin your text with an apostrophe (')." 
+                    <TextBlock Text="It looks as though your formula has an error. If you don't want to enter a formula, begin your text with an apostrophe (')."
                                TextWrapping="Wrap" FontSize="14" Foreground="#333333"/>
                     <Button Content="OK" HorizontalAlignment="Right" Click="OnValidationOkClick"
                             Background="#1A73E8" Foreground="White" Padding="15,6" CornerRadius="4"/>

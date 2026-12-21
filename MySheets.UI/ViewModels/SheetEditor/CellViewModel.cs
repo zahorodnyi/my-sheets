@@ -1,30 +1,25 @@
 using System;
 using Avalonia;
-using Avalonia.Layout; 
+using Avalonia.Layout;
 using Avalonia.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
-using MySheets.Core.Domain;
 using MySheets.Core.Common;
+using MySheets.Core.Domain;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-public class CellViewModel : ObservableObject {
+public class CellViewModel : ObservableObject
+{
     private readonly Cell _model;
     private readonly Worksheet _sheet;
     private readonly SheetViewModel _parentVm;
 
-    public CellViewModel(Cell model, Worksheet sheet, ColumnViewModel column, SheetViewModel parentVm) {
+    public CellViewModel(Cell model, Worksheet sheet, ColumnViewModel column, SheetViewModel parentVm)
+    {
         _model = model;
         _sheet = sheet;
         _parentVm = parentVm;
         Column = column;
-        _sheet.CellStateChanged += OnCellStateChanged;
-    }
-
-    private void OnCellStateChanged(int row, int col) {
-        if (row == _model.Row && col == _model.Col) {
-            OnPropertyChanged(nameof(Value));
-        }
     }
 
     public ColumnViewModel Column { get; }
@@ -33,17 +28,21 @@ public class CellViewModel : ObservableObject {
 
     public int Col => _model.Col;
 
-    public string Expression {
+    public string Expression
+    {
         get => _model.Expression;
-        set {
-            if (_model.Expression != value) {
+        set
+        {
+            if (_model.Expression != value)
+            {
                 var oldValue = _model.Expression;
                 var newValue = value;
-                
+
                 _parentVm.History.Execute(new CellEditAction(
-                    oldValue, 
-                    newValue, 
-                    val => {
+                    oldValue,
+                    newValue,
+                    val =>
+                    {
                         _sheet.SetCell(_model.Row, _model.Col, val);
                         OnPropertyChanged(nameof(Expression));
                     }));
@@ -53,12 +52,16 @@ public class CellViewModel : ObservableObject {
             }
         }
     }
-    
-    public double FontSize {
+
+    public double FontSize
+    {
         get => _model.FontSize;
-        set {
-            if (Math.Abs(_model.FontSize - value) > 0.01) {
-                CaptureStyleChange(_model.FontSize, value, v => {
+        set
+        {
+            if (Math.Abs(_model.FontSize - value) > 0.01)
+            {
+                CaptureStyleChange(_model.FontSize, value, v =>
+                {
                     _model.FontSize = v;
                     OnPropertyChanged(nameof(FontSize));
                 });
@@ -67,78 +70,130 @@ public class CellViewModel : ObservableObject {
             }
         }
     }
-    
-    public object? Value {
-        get {
+
+    public object? Value
+    {
+        get
+        {
             var val = _model.Value;
-            if (val is string str && str.StartsWith("'")) {
+            if (val is string str && str.StartsWith("'"))
+            {
                 return str.Substring(1);
             }
             return val;
         }
     }
-    
-    public bool IsBold {
+
+    public bool IsBold
+    {
         get => _model.IsBold;
-        set {
-            if (_model.IsBold != value) {
-                CaptureStyleChange(_model.IsBold, value, v => {
+        set
+        {
+            if (_model.IsBold != value)
+            {
+                CaptureStyleChange(_model.IsBold, value, v =>
+                {
                     _model.IsBold = v;
                     OnPropertyChanged(nameof(IsBold));
                     OnPropertyChanged(nameof(FontWeight));
                 });
                 _model.IsBold = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(FontWeight)); 
+                OnPropertyChanged(nameof(FontWeight));
             }
         }
     }
 
     public FontWeight FontWeight => IsBold ? FontWeight.Bold : FontWeight.Normal;
 
-    public bool IsItalic {
+    public bool IsItalic
+    {
         get => _model.IsItalic;
-        set {
-            if (_model.IsItalic != value) {
-                CaptureStyleChange(_model.IsItalic, value, v => {
+        set
+        {
+            if (_model.IsItalic != value)
+            {
+                CaptureStyleChange(_model.IsItalic, value, v =>
+                {
                     _model.IsItalic = v;
                     OnPropertyChanged(nameof(IsItalic));
                     OnPropertyChanged(nameof(FontStyle));
                 });
                 _model.IsItalic = value;
                 OnPropertyChanged();
-                OnPropertyChanged(nameof(FontStyle)); 
+                OnPropertyChanged(nameof(FontStyle));
             }
         }
     }
 
     public FontStyle FontStyle => IsItalic ? FontStyle.Italic : FontStyle.Normal;
-    
-    public IBrush Foreground => Brush.Parse(_model.TextColor);
-    
-    public IBrush Background => Brush.Parse(_model.BackgroundColor);
 
-    public Thickness BorderThickness {
-        get {
-            if (_model.BorderThickness == "0,0,1,1") {
-                return new Thickness(0);
-            }
-            return Thickness.Parse(_model.BorderThickness);
+    public string TextColor => _model.TextColor;
+    public string BackgroundColor => _model.BackgroundColor;
+    public string RawBorderThickness => _model.BorderThickness;
+    public string RawTextAlignment => _model.TextAlignment;
+
+    public IBrush Foreground => ParseBrush(TextColor, Brushes.Black);
+    public IBrush Background => ParseBrush(BackgroundColor, Brushes.Transparent);
+
+    private static IBrush ParseBrush(string? text, IBrush fallback)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return fallback;
+        }
+        try
+        {
+            return Brush.Parse(text);
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+        {
+            return fallback;
         }
     }
-    
-    public HorizontalAlignment CellAlignment {
-        get {
-            return _model.TextAlignment switch {
+
+    public Thickness BorderThickness
+    {
+        get
+        {
+            var text = RawBorderThickness;
+            if (string.IsNullOrWhiteSpace(text) || text == SheetStyleDefaults.BorderThickness)
+            {
+                return default;
+            }
+            try
+            {
+                var border = Thickness.Parse(text);
+                return IsValid(border.Left) && IsValid(border.Top) && IsValid(border.Right) && IsValid(border.Bottom)
+                    ? border : default;
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+            {
+                return default;
+            }
+
+            static bool IsValid(double side) => double.IsFinite(side) && side >= 0;
+        }
+    }
+
+    public HorizontalAlignment CellAlignment
+    {
+        get
+        {
+            return _model.TextAlignment switch
+            {
                 "Center" => HorizontalAlignment.Center,
                 "Right" => HorizontalAlignment.Right,
                 _ => HorizontalAlignment.Left
             };
         }
-        set {
+        set
+        {
             string newVal = value.ToString();
-            if (_model.TextAlignment != newVal) {
-                CaptureStyleChange(_model.TextAlignment, newVal, v => {
+            if (_model.TextAlignment != newVal)
+            {
+                CaptureStyleChange(_model.TextAlignment, newVal, v =>
+                {
                     _model.TextAlignment = v;
                     OnPropertyChanged(nameof(CellAlignment));
                 });
@@ -147,10 +202,13 @@ public class CellViewModel : ObservableObject {
             }
         }
     }
-    
-    public void SetTextColor(string colorHex) {
-        if (_model.TextColor != colorHex) {
-            CaptureStyleChange(_model.TextColor, colorHex, v => {
+
+    public void SetTextColor(string colorHex)
+    {
+        if (_model.TextColor != colorHex)
+        {
+            CaptureStyleChange(_model.TextColor, colorHex, v =>
+            {
                 _model.TextColor = v;
                 OnPropertyChanged(nameof(Foreground));
             });
@@ -159,9 +217,12 @@ public class CellViewModel : ObservableObject {
         }
     }
 
-    public void SetBackgroundColor(string colorHex) {
-        if (_model.BackgroundColor != colorHex) {
-            CaptureStyleChange(_model.BackgroundColor, colorHex, v => {
+    public void SetBackgroundColor(string colorHex)
+    {
+        if (_model.BackgroundColor != colorHex)
+        {
+            CaptureStyleChange(_model.BackgroundColor, colorHex, v =>
+            {
                 _model.BackgroundColor = v;
                 OnPropertyChanged(nameof(Background));
             });
@@ -170,9 +231,12 @@ public class CellViewModel : ObservableObject {
         }
     }
 
-    public void SetBorder(string thickness) {
-        if (_model.BorderThickness != thickness) {
-            CaptureStyleChange(_model.BorderThickness, thickness, v => {
+    public void SetBorder(string thickness)
+    {
+        if (_model.BorderThickness != thickness)
+        {
+            CaptureStyleChange(_model.BorderThickness, thickness, v =>
+            {
                 _model.BorderThickness = v;
                 OnPropertyChanged(nameof(BorderThickness));
             });
@@ -181,11 +245,15 @@ public class CellViewModel : ObservableObject {
         }
     }
 
-    private void CaptureStyleChange<T>(T oldVal, T newVal, Action<T> apply) {
+    private void CaptureStyleChange<T>(T oldVal, T newVal, Action<T> apply)
+    {
         _parentVm.History.Execute(new CellStyleAction<T>(oldVal, newVal, apply));
     }
-    
-    public void Refresh() {
+
+    public void Refresh()
+    {
+        OnPropertyChanged(nameof(IsBold));
+        OnPropertyChanged(nameof(IsItalic));
         OnPropertyChanged(nameof(Value));
         OnPropertyChanged(nameof(Expression));
         OnPropertyChanged(nameof(FontSize));
@@ -194,6 +262,6 @@ public class CellViewModel : ObservableObject {
         OnPropertyChanged(nameof(Foreground));
         OnPropertyChanged(nameof(Background));
         OnPropertyChanged(nameof(BorderThickness));
-        OnPropertyChanged(nameof(CellAlignment)); 
+        OnPropertyChanged(nameof(CellAlignment));
     }
 }

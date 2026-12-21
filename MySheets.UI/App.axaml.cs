@@ -1,13 +1,12 @@
-namespace MySheets.UI;
-
+using System.Linq;
 using Avalonia;
 using Avalonia.Controls.ApplicationLifetimes;
-using Avalonia.Data.Core;
 using Avalonia.Data.Core.Plugins;
-using System.Linq;
 using Avalonia.Markup.Xaml;
 using MySheets.UI.ViewModels;
-using MySheets.UI.Views; 
+using MySheets.UI.Views;
+
+namespace MySheets.UI;
 
 public partial class App : Application
 {
@@ -21,8 +20,8 @@ public partial class App : Application
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
             DisableAvaloniaDataAnnotationValidation();
-            
-            desktop.MainWindow = new MySheets.UI.Views.MainWindow 
+
+            desktop.MainWindow = new MainWindow
             {
                 DataContext = new MainWindowViewModel(),
             };
@@ -31,7 +30,7 @@ public partial class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
-    private void DisableAvaloniaDataAnnotationValidation()
+    private static void DisableAvaloniaDataAnnotationValidation()
     {
         var dataValidationPluginsToRemove =
             BindingPlugins.DataValidators.OfType<DataAnnotationsValidationPlugin>().ToArray();
