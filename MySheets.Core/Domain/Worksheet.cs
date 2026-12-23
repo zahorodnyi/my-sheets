@@ -37,6 +37,26 @@ public partial class Worksheet {
         return newCell;
     }
 
+    public void RemoveRow(int row) => RemoveCells(key => key.Row == row);
+
+    public void RemoveColumn(int col) => RemoveCells(key => key.Col == col);
+
+    private void RemoveCells(Func<(int Row, int Col), bool> isRemoved) {
+        var removed = _cells.Keys.Where(isRemoved).ToArray();
+        if (removed.Length == 0) return;
+
+        // Detach every cell before recalculating, so no edge can lead to a missing
+        // formula. Edges into removed cells stay: those references are still live.
+        foreach (var key in removed) {
+            DependencyGraph.ClearDependencies(key.Row, key.Col);
+            _blocked.Remove(_cells[key]);
+            _cells.Remove(key);
+        }
+
+        Recalculate(removed);
+        RecoverCyclicCells();
+    }
+
     public bool IsFormulaValid(string formula) =>
         string.IsNullOrEmpty(formula) || !formula.StartsWith('=') || _evaluator.IsValid(formula);
 
@@ -48,7 +68,7 @@ public partial class Worksheet {
         if (cell.Type == CellType.Formula) UpdateCellInternal(cell);
 
         CellStateChanged?.Invoke(row, col);
-        Recalculate(row, col);
+        Recalculate((row, col));
         RecoverCyclicCells();
     }
 
@@ -84,18 +104,17 @@ public partial class Worksheet {
                 if (_blocked.Contains(cell)) continue;
 
                 CellStateChanged?.Invoke(cell.Row, cell.Col);
-                Recalculate(cell.Row, cell.Col);
+                Recalculate((cell.Row, cell.Col));
             }
             if (_blocked.Count == before) break;
         }
     }
 
-    private void Recalculate(int row, int col) {
+    private void Recalculate(params (int Row, int Col)[] changed) {
         // Count incoming edges within the affected subgraph only. A shorter path
         // to a shared dependent must not trigger it before its other inputs settle.
-        var pending = new Dictionary<(int Row, int Col), int> { [(row, col)] = 0 };
-        var queue = new Queue<(int Row, int Col)>();
-        queue.Enqueue((row, col));
+        var pending = changed.ToDictionary(key => key, _ => 0);
+        var queue = new Queue<(int Row, int Col)>(changed);
         while (queue.TryDequeue(out var node)) {
             foreach (var next in DependencyGraph.GetDependents(node.Row, node.Col)) {
                 if (pending.TryAdd(next, 0)) queue.Enqueue(next);
@@ -103,7 +122,7 @@ public partial class Worksheet {
             }
         }
 
-        queue.Enqueue((row, col));
+        foreach (var key in changed) queue.Enqueue(key);
         while (queue.TryDequeue(out var node)) {
             foreach (var next in DependencyGraph.GetDependents(node.Row, node.Col)) {
                 if (--pending[next] != 0) continue;
