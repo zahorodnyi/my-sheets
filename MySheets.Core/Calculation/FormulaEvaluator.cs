@@ -69,6 +69,8 @@ public partial class FormulaEvaluator {
             if (kind is Kind.Reference or Kind.Range) {
                 foreach (var reference in text.Split(':')) CellReferenceUtility.ParseReference(reference);
             }
+            // Resolvers receive plain "A1" names, the same form that range expansion produces.
+            if (kind == Kind.Reference) text = text.Replace("$", "");
             yield return new Token(kind, text);
         }
     }

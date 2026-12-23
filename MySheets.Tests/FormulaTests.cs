@@ -1,3 +1,4 @@
+using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
 
 namespace MySheets.Tests;
@@ -1028,5 +1029,17 @@ public class FormulaTests {
         var sheet = new Worksheet();
         sheet.SetCell(0, 0, formula);
         Assert.Equal("#CYCLE!", sheet.GetCell(0, 0).Value);
+    }
+
+    [Theory]
+    [InlineData("=$A$1")]
+    [InlineData("=$A1")]
+    [InlineData("=A$1")]
+    [InlineData("=$a$1")]
+    [InlineData("=SUM($A$1:$A$1)")]
+    public void Evaluate_ShouldPassPlainReferenceNamesToResolver(string formula) {
+        var values = new Dictionary<string, object?> { ["A1"] = 7.0 };
+        var result = new FormulaEvaluator().Evaluate(formula, name => values[name]);
+        Assert.Equal(7.0, result);
     }
 }
