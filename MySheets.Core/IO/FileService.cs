@@ -30,7 +30,6 @@ public class SheetDto {
 public class FileService {
     private const double PxToPoints = 0.75;
     private const double PxToCharWidth = 1.0 / 7.0;
-    private const double MaxDateSerial = 2958466;
     private const string DefaultSheetName = "Sheet1";
     private const XLCellsUsedOptions ReadOptions = XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats;
 
@@ -50,7 +49,7 @@ public class FileService {
     /// <summary>Saves the sheet and returns the name of the worksheet written, or null for JSON files.</summary>
     /// <param name="sheetName">
     /// Worksheet of the existing workbook the cells were loaded from, to update in place.
-    /// When null, the first worksheet is replaced, since that is the one <see cref="Load"/> reads.
+    /// When null or blank, the first worksheet is replaced, since that is the one <see cref="Load"/> reads.
     /// </param>
     public string? Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName = null) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
@@ -98,10 +97,13 @@ public class FileService {
             worksheet.Column(kvp.Key + 1).Width = kvp.Value * PxToCharWidth;
         }
 
+        var fontName = worksheet.Style.Font.FontName;
         foreach (var cell in cells.Where(ShouldSave)) {
             var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
-            // Row and column styles survive clearing; a new cell must not inherit them.
-            xlCell.Style = worksheet.Style;
+            // Sheet, row and column styles survive clearing; cells must not inherit them.
+            // The font name is kept because MySheets does not model it.
+            xlCell.Style = XLWorkbook.DefaultStyle;
+            xlCell.Style.Font.FontName = fontName;
             WriteContent(xlCell, cell);
 
             if (cell.IsBold) xlCell.Style.Font.Bold = true;
@@ -143,6 +145,7 @@ public class FileService {
 
     private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string? sheetName, out List<SavedNumberFormat> numberFormats) {
         numberFormats = [];
+        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = null;
         if (workbook.Worksheets.Count == 0) return workbook.Worksheets.Add(sheetName ?? DefaultSheetName);
 
         if (sheetName == null) {
@@ -293,7 +296,7 @@ public class FileService {
     }
 
     // Excel cannot display serial numbers outside this range as a date or time.
-    private static bool IsExcelDate(XLCellValue value) => value.GetUnifiedNumber() is >= 0 and < MaxDateSerial;
+    private static bool IsExcelDate(XLCellValue value) => value.GetUnifiedNumber() is >= 0 and < CellLiteral.MaxDateSerial;
 
     private static string Side(XLBorderStyleValues border) => border == XLBorderStyleValues.None ? "0" : "1";
 

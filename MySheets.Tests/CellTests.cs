@@ -14,6 +14,8 @@ public class CellTests {
     [InlineData("2024-02-30", CellType.Text)]
     [InlineData("15/01/2024", CellType.Text)]
     [InlineData("10:75:00", CellType.Text)]
+    [InlineData("71003183:59:59", CellType.Time)]
+    [InlineData("71003184:00:00", CellType.Text)]
     [InlineData("'12.5", CellType.Text)]
     [InlineData("'=A1", CellType.Text)]
     public void InfersTypeFromExpression(string expression, CellType expected) {

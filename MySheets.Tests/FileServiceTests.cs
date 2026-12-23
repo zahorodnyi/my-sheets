@@ -132,6 +132,39 @@ public class FileServiceTests {
     });
 
     [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BlankSheetNameFallsBackToDefaultTarget(string sheetName) => WithTempXlsx(path => {
+        Assert.Equal("Sheet1", Save(path, [new(0, 0) { Expression = "x" }], sheetName));
+
+        CreateWorkbook(path, workbook => workbook.AddWorksheet("Budget").Cell("A1").Value = "old");
+        Assert.Equal("Budget", Save(path, [new(0, 0) { Expression = "new" }], sheetName));
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("new", Assert.Single(saved.Worksheets).Cell("A1").Value.GetText());
+    });
+
+    [Theory]
+    [InlineData("Data")]
+    [InlineData(null)]
+    public void WorksheetStyleDoesNotLeakIntoSavedCells(string? sheetName) => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Style.NumberFormat.Format = "yyyy-mm-dd";
+            data.Style.Font.Bold = true;
+            data.Style.Font.FontName = "Arial";
+            data.Cell("A1").Value = "old";
+        });
+
+        Save(path, [new(0, 0) { Expression = "5" }, new(1, 0) { Expression = "6" }], sheetName);
+
+        var reloaded = new FileService().Load(path);
+        Assert.Equal(["5", "6"], reloaded.Cells.OrderBy(c => c.Row).Select(c => c.Expression));
+        Assert.All(reloaded.Cells, cell => Assert.False(cell.IsBold));
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("Arial", saved.Worksheet("Data").Cell("A1").Style.Font.FontName);
+    });
+
+    [Theory]
     [InlineData("00123")]
     [InlineData("=2+3")]
     [InlineData("=")]

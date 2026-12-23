@@ -5,6 +5,9 @@ namespace MySheets.Core.Domain;
 
 /// <summary>Culture-independent text forms of the boolean, date and time values a cell can hold.</summary>
 internal static partial class CellLiteral {
+    /// <summary>Excel serial number of the day after 9999-12-31, the last one it can display.</summary>
+    public const double MaxDateSerial = 2958466;
+
     private const string DateFormat = "yyyy-MM-dd";
     private const string DateTimeFormat = "yyyy-MM-dd HH:mm:ss.FFF";
 
@@ -35,6 +38,6 @@ internal static partial class CellLiteral {
                 + TimeSpan.FromMinutes(int.Parse(match.Groups[2].ValueSpan, CultureInfo.InvariantCulture))
                 + TimeSpan.FromSeconds(double.Parse(match.Groups[3].ValueSpan, CultureInfo.InvariantCulture))
             : default;
-        return match.Success;
+        return match.Success && value.TotalDays < MaxDateSerial;
     }
 }
