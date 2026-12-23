@@ -3,10 +3,10 @@ using System.Text.RegularExpressions;
 namespace MySheets.Core.Common;
 
 public static partial class CellReferenceUtility {
-    [GeneratedRegex(@"\A([A-Za-z]+)([1-9][0-9]*)\z")]
+    [GeneratedRegex(@"\A\$?([A-Za-z]+)\$?([1-9][0-9]*)\z")]
     private static partial Regex ReferenceRegex();
 
-    [GeneratedRegex(@"(?<![\w:])[A-Za-z]+[1-9][0-9]*(?![\w:])")]
+    [GeneratedRegex(@"(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
     private static partial Regex StandaloneReferenceRegex();
 
     public static (int Row, int Col) ParseReference(string reference) {

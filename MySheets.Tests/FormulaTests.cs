@@ -1,3 +1,4 @@
+using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
 
 namespace MySheets.Tests;
@@ -942,5 +943,138 @@ public class FormulaTests {
         var sheet = new Worksheet();
         sheet.SetCell(0, 0, "=SUM(1, AVERAGE(5/0))");
         Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
+    }
+
+    // A1 is numeric, A2 is text, A3 is cleared and A4 is never allocated.
+    [Theory]
+    [InlineData("12", "=SUM(A1:A4)", 12.0)]
+    [InlineData("12", "=AVERAGE(A1:A4)", 12.0)]
+    [InlineData("12", "=MIN(A1:A4)", 12.0)]
+    [InlineData("12", "=MEDIAN(A1:A4)", 12.0)]
+    [InlineData("-12", "=MAX(A1:A4)", -12.0)]
+    [InlineData("12", "=AVERAGE(A1:A4,6)", 9.0)]
+    public void SetCell_Range_ShouldSkipEmptyAndTextCells(string number, string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, number);
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(2, 0, "");
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=SUM(A1:A3)", 0.0)]
+    [InlineData("=AVERAGE(A1:A3)", "#ERROR!")]
+    [InlineData("=MIN(A1:A3)", "#ERROR!")]
+    [InlineData("=MAX(A1:A3)", "#ERROR!")]
+    [InlineData("=MEDIAN(A1:A3)", "#ERROR!")]
+    [InlineData("=SUM(1,AVERAGE(A1:A3))", "#ERROR!")]
+    public void SetCell_Range_WithoutNumbers(string formula, object expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=A1+1", 1.0)]
+    [InlineData("=A2+1", 1.0)]
+    [InlineData("=SUM(A1,5)", 5.0)]
+    [InlineData("=AVERAGE(A1,10)", 5.0)]
+    public void SetCell_SingleReference_ToEmptyOrTextCell_ShouldReadZero(string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=$A$1+1", 3.0)]
+    [InlineData("=$A1*A$2", 6.0)]
+    [InlineData("=-$a$1", -2.0)]
+    [InlineData("=SUM($A$1:$A$2)", 5.0)]
+    [InlineData("=SUM(A$1:$A2,$A$2)", 8.0)]
+    public void SetCell_AbsoluteReferences_ShouldEvaluateAndRecalculate(string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 1, formula);
+        sheet.SetCell(0, 0, "2");
+        sheet.SetCell(1, 0, "3");
+        Assert.True(sheet.IsFormulaValid(formula));
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=$$A1")]
+    [InlineData("=A$$1")]
+    [InlineData("=$")]
+    [InlineData("=$1")]
+    [InlineData("=A$")]
+    [InlineData("=A1$")]
+    [InlineData("=A$0")]
+    [InlineData("=$A$0")]
+    [InlineData("=$SUM(1)")]
+    [InlineData("=SUM($A$0:A2)")]
+    [InlineData("=SUM(A1:$$B2)")]
+    public void SetCell_MalformedAbsoluteReference_ShouldReturnError(string formula) {
+        var sheet = new Worksheet();
+        Assert.False(sheet.IsFormulaValid(formula));
+        sheet.SetCell(0, 2, formula);
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 2).Value);
+    }
+
+    [Theory]
+    [InlineData("=$A$1")]
+    [InlineData("=SUM($A$1:$B$2)")]
+    public void SetCell_AbsoluteSelfReference_ShouldReportCycle(string formula) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, formula);
+        Assert.Equal("#CYCLE!", sheet.GetCell(0, 0).Value);
+    }
+
+    [Theory]
+    [InlineData("=$A$1")]
+    [InlineData("=$A1")]
+    [InlineData("=A$1")]
+    [InlineData("=$a$1")]
+    [InlineData("=SUM($A$1:$A$1)")]
+    public void Evaluate_ShouldPassPlainReferenceNamesToResolver(string formula) {
+        var values = new Dictionary<string, object?> { ["A1"] = 7.0 };
+        var result = new FormulaEvaluator().Evaluate(formula, name => values[name]);
+        Assert.Equal(7.0, result);
+    }
+
+    [Theory]
+    [InlineData("6", "=MIN(A1:A5)", 0.0)]
+    [InlineData("-6", "=MAX(A1:A5)", 0.0)]
+    [InlineData("6", "=AVERAGE(A1:A5)", 3.0)]
+    [InlineData("6", "=MEDIAN(A1:A5)", 3.0)]
+    public void SetCell_Range_ShouldKeepExplicitZero(string number, string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, "0");
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(2, 0, "");
+        sheet.SetCell(4, 0, number);
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("AVERAGE")]
+    [InlineData("MIN")]
+    [InlineData("MAX")]
+    [InlineData("MEDIAN")]
+    public void SetCell_Range_ShouldPropagateErrorsAndCycles(string function) {
+        var sheet = new Worksheet();
+        sheet.SetCell(1, 0, "5");
+        sheet.SetCell(0, 1, $"={function}(A1:A3)");
+
+        sheet.SetCell(0, 0, "=1/0");
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 1).Value);
+
+        sheet.SetCell(0, 0, "=A1");
+        Assert.Equal("#CYCLE!", sheet.GetCell(0, 1).Value);
+
+        sheet.SetCell(0, 0, "5");
+        Assert.Equal(5.0, sheet.GetCell(0, 1).Value);
     }
 }

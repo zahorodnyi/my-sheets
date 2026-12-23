@@ -64,6 +64,19 @@ public class WorksheetRegressionTests {
     }
 
     [Fact]
+    public void EmptyRangeCellsStaySparseAndRecalculateWhenFilled() {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, "=AVERAGE(B1:B1000)");
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
+        Assert.Equal(1, sheet.ActiveCellCount);
+        sheet.SetCell(999, 1, "4");
+        Assert.Equal(4.0, sheet.GetCell(0, 0).Value);
+        sheet.SetCell(999, 1, "");
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
+        Assert.Equal(2, sheet.ActiveCellCount);
+    }
+
+    [Fact]
     public void UnequalDiamondPathsNotifyOnlyOnceWithFinalValue() {
         var sheet = new Worksheet();
         sheet.SetCell(0, 3, "=A1+C1");

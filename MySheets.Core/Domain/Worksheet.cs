@@ -10,7 +10,7 @@ public partial class Worksheet {
     // Only formulas whose edges were rejected need to be retried after edits.
     private readonly HashSet<Cell> _blocked = new();
 
-    [GeneratedRegex(@"[A-Za-z]+[1-9][0-9]*:[A-Za-z]+[1-9][0-9]*")]
+    [GeneratedRegex(@"\$?[A-Za-z]+\$?[1-9][0-9]*:\$?[A-Za-z]+\$?[1-9][0-9]*")]
     private static partial Regex RangeRegex();
 
     private readonly FormulaEvaluator _evaluator = new();
@@ -115,14 +115,14 @@ public partial class Worksheet {
         }
     }
 
-    private object GetCellValue(string cellReference) {
-        if (!_cells.TryGetValue(CellReferenceUtility.ParseReference(cellReference), out var cell)) return 0.0;
+    private object? GetCellValue(string cellReference) {
+        if (!_cells.TryGetValue(CellReferenceUtility.ParseReference(cellReference), out var cell)) return null;
         return cell.Value switch {
             "#CYCLE!" or "#ERROR!" => cell.Value,
             double number => number,
             int integer => (double)integer,
             string text when double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number) => number,
-            _ => 0.0
+            _ => null
         };
     }
 
