@@ -126,7 +126,7 @@ public partial class MainWindow : Window
         FileErrorTitle.Text = $"⚠️ {title}";
         FileErrorMessage.Text = ex switch
         {
-            InvalidDataException => ex.Message,
+            SheetTooLargeException => ex.Message,
             UnauthorizedAccessException => "You don't have permission to use this file or folder.",
             FileNotFoundException or DirectoryNotFoundException =>
                 "The file or folder can't be found. It may have been moved or deleted.",
@@ -136,7 +136,13 @@ public partial class MainWindow : Window
         FileErrorPopup.IsVisible = true;
 
         // The File menu takes focus back while it closes, so wait until it has finished.
-        Dispatcher.UIThread.Post(() => FileErrorOkButton.Focus());
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (FileErrorPopup.IsVisible)
+            {
+                FileErrorOkButton.Focus();
+            }
+        });
     }
 
     private void OnFileErrorOkClick(object? sender, RoutedEventArgs e)

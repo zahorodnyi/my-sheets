@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -7,6 +8,7 @@ using Avalonia.Interactivity;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using ClosedXML.Excel;
 using MySheets.UI.ViewModels;
 using MySheets.UI.Views;
 
@@ -89,6 +91,22 @@ public sealed class FileErrorPopupTests : IDisposable {
         Assert.Equal("not a workbook", File.ReadAllText(path));
     }
 
+    [AvaloniaFact]
+    public void CorruptWorkbookPartsShowFriendlyMessages() {
+        string path = Path.Combine(_directory, "corrupt.xlsx");
+        WriteCorruptWorkbook(path);
+        Assert.Throws<InvalidDataException>(() => _viewModel.LoadData(path));
+
+        Open("corrupt.xlsx", null);
+        AssertErrorShown("open", "The file is damaged or isn't a supported spreadsheet.");
+        Press(PhysicalKey.Enter);
+        AssertDismissed();
+
+        _viewModel.ActiveSheet!.FilePath = path;
+        ClickSave();
+        AssertErrorShown("save", "The spreadsheet couldn't be written. Try a different name or location.");
+    }
+
     [AvaloniaTheory]
     [InlineData(PhysicalKey.Enter)]
     [InlineData(PhysicalKey.Escape)]
@@ -157,6 +175,17 @@ public sealed class FileErrorPopupTests : IDisposable {
         }
         _window.OpenFile(path);
         Settle();
+    }
+
+    private static void WriteCorruptWorkbook(string path) {
+        using (var workbook = new XLWorkbook()) {
+            workbook.AddWorksheet("Sheet1").Cell(1, 1).Value = 1;
+            workbook.SaveAs(path);
+        }
+        using var archive = ZipFile.Open(path, ZipArchiveMode.Update);
+        archive.GetEntry("xl/workbook.xml")!.Delete();
+        using var writer = new StreamWriter(archive.CreateEntry("xl/workbook.xml").Open());
+        writer.Write("<broken/>");
     }
 
     private void ClickSave() {

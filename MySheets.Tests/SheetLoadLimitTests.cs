@@ -72,7 +72,7 @@ public sealed class SheetLoadLimitTests : IDisposable {
 
     private void AssertRejected() {
         var original = _viewModel.ActiveSheet;
-        var error = Assert.Throws<InvalidDataException>(() => _viewModel.LoadData(_path));
+        var error = Assert.Throws<SheetTooLargeException>(() => _viewModel.LoadData(_path));
         Assert.Contains("too large", error.Message);
         Assert.Same(original, _viewModel.ActiveSheet);
         Assert.Single(_viewModel.Sheets);

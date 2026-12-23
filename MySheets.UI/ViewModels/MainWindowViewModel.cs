@@ -12,6 +12,9 @@ using MySheets.UI.ViewModels.SheetEditor;
 
 namespace MySheets.UI.ViewModels;
 
+// A dedicated type, because the file libraries throw InvalidDataException with technical messages.
+public sealed class SheetTooLargeException(string message) : Exception(message);
+
 public partial class MainWindowViewModel : ObservableObject
 {
     // Every grid cell gets its own view model and controls, about 4 GB in total at this size.
@@ -341,7 +344,7 @@ public partial class MainWindowViewModel : ObservableObject
         // Dividing keeps the check safe for coordinates whose product would overflow.
         if (rows > MaxLoadedCells / cols)
         {
-            throw new InvalidDataException(
+            throw new SheetTooLargeException(
                 $"This sheet is too large to open. Its data and formatting span {rows:N0} rows × {cols:N0} columns, " +
                 $"and MySheets can open up to {MaxLoadedCells:N0} cells. " +
                 "Clear any content or formatting far from your data, then try again.");
