@@ -1,10 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Interactivity;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MySheets.Tests;
@@ -22,7 +20,7 @@ public static class HeadlessAppBuilder {
         AppBuilder.Configure<App>().UseHeadless(new AvaloniaHeadlessPlatformOptions());
 }
 
-public class FormulaBarEditingTests {
+public sealed class FormulaBarEditingTests : IDisposable {
     private readonly MainWindowViewModel _viewModel = new();
     private readonly MainWindow _window;
 
@@ -34,11 +32,16 @@ public class FormulaBarEditingTests {
         Settle();
     }
 
+    public void Dispose() => _window.Close();
+
     private SheetViewModel Sheet => _viewModel.ActiveSheet!;
     private CellViewModel A1 => Sheet.Rows[0].Cells[0];
     private SheetView View => _window.GetVisualDescendants().OfType<SheetView>().Single();
     private TextBox FormulaBar => _window.FindControl<TextBox>("FormulaBar")!;
     private TextBox FloatingEditor => View.FindControl<TextBox>("FloatingEditor")!;
+    private Button FunctionsButton => _window.GetVisualDescendants().OfType<Button>()
+        .Single(button => Equals(ToolTip.GetTip(button), "Functions"));
+    private Button ErrorButton => View.FindControl<Grid>("ValidationPopup")!.GetVisualDescendants().OfType<Button>().Single();
     private bool IsErrorVisible => View.FindControl<Grid>("ValidationPopup")!.IsVisible;
 
     [AvaloniaTheory]
@@ -94,6 +97,108 @@ public class FormulaBarEditingTests {
         Assert.True(IsErrorVisible);
         Assert.Equal("=1+", FormulaBar.Text);
         Assert.Equal(string.Empty, A1.Expression);
+        Assert.False(Sheet.History.CanUndo);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false, PhysicalKey.Escape)]
+    [InlineData(false, PhysicalKey.Enter)]
+    [InlineData(true, PhysicalKey.Escape)]
+    [InlineData(true, PhysicalKey.Enter)]
+    public void DismissingTheErrorReturnsToTheEditorThatWasInUse(bool useFormulaBar, PhysicalKey key) {
+        var editor = StartInvalidEdit(useFormulaBar);
+        Press(PhysicalKey.Enter);
+        Assert.True(IsErrorVisible);
+        Assert.True(ErrorButton.IsFocused);
+
+        Press(key);
+        Assert.False(IsErrorVisible);
+        Assert.True(editor.IsFocused);
+        Assert.Equal("=1+", editor.Text);
+        Type("2");
+        Press(PhysicalKey.Enter);
+        Assert.Equal("=1+2", A1.Expression);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ClickingOkReturnsToTheEditorAfterFocusWasLost(bool useFormulaBar) {
+        var editor = StartInvalidEdit(useFormulaBar);
+        Click(FunctionsButton);
+        Assert.True(IsErrorVisible);
+        Assert.False(FunctionsButton.Flyout!.IsOpen);
+        Assert.True(ErrorButton.IsFocused);
+        Click(ErrorButton);
+        Assert.False(IsErrorVisible);
+        Assert.True(editor.IsFocused);
+        Assert.Equal("=1+", editor.Text);
+    }
+
+    [AvaloniaFact]
+    public void KeysDoNotReachTheEditorOrTheSheetBehindTheError() {
+        Commit("5");
+        Sheet.StartSelection(0, 1);
+        var editor = StartInvalidEdit(false);
+        Press(PhysicalKey.Enter);
+        Type("9");
+        Assert.Equal("=1+", editor.Text);
+        Press(PhysicalKey.Z, RawInputModifiers.Control);
+        Assert.True(IsErrorVisible);
+        Assert.Equal("=1+", editor.Text);
+        Assert.Equal("5", A1.Expression);
+    }
+
+    [AvaloniaFact]
+    public void ClickingTheFormulaBarDismissesTheErrorAndKeepsTheBuffer() {
+        StartInvalidEdit(false);
+        Press(PhysicalKey.Enter);
+        Click(FormulaBar);
+        Assert.False(IsErrorVisible);
+        Assert.True(FormulaBar.IsFocused);
+        Assert.Equal("=1+", FormulaBar.Text);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SwitchingSheetsDropsTheInvalidEditAndItsError(bool useFormulaBar) {
+        var first = Sheet;
+        _viewModel.AddNewSheet();
+        _viewModel.ActiveSheet = first;
+        Settle();
+        View.Focus();
+        StartInvalidEdit(useFormulaBar);
+        Click(_window.GetVisualDescendants().OfType<ListBoxItem>().Last());
+        Assert.NotSame(first, Sheet);
+        Assert.False(IsErrorVisible);
+        Assert.Equal(string.Empty, FormulaBar.Text);
+        Assert.False(first.History.CanUndo);
+    }
+
+    [AvaloniaFact]
+    public void ClosingTheSheetDropsItsError() {
+        _viewModel.AddNewSheet();
+        Sheet.StartSelection(0, 0);
+        Settle();
+        View.Focus();
+        StartInvalidEdit(false);
+        Press(PhysicalKey.Enter);
+        Assert.True(IsErrorVisible);
+        _viewModel.CloseSheet(Sheet);
+        Settle();
+        Assert.False(IsErrorVisible);
+    }
+
+    [AvaloniaFact]
+    public void FormulaBarDropsTextTypedWithoutASelectedCell() {
+        _viewModel.AddNewSheet();
+        Settle();
+        Assert.Null(Sheet.SelectedCell);
+        Focus(FormulaBar);
+        Type("12");
+        Focus(FunctionsButton);
+        Assert.Equal(string.Empty, FormulaBar.Text);
         Assert.False(Sheet.History.CanUndo);
     }
 
@@ -175,16 +280,30 @@ public class FormulaBarEditingTests {
     public void ClickedReferenceIsInsertedIntoTheFormulaBarBuffer() {
         Focus(FormulaBar);
         Type("=");
-        var panel = View.FindControl<Panel>("CellPanel")!;
-        double x = Sheet.ColumnHeaders[0].Width + 5;
-        double y = Sheet.Rows[0].Height + 5;
-        var point = panel.TranslatePoint(new Point(x, y), _window)!.Value;
-        _window.MouseDown(point, MouseButton.Left);
-        _window.MouseUp(point, MouseButton.Left);
+        _window.MouseDown(CellPoint(1, 1), MouseButton.Left);
+        _window.MouseUp(CellPoint(1, 1), MouseButton.Left);
         Settle();
         Assert.Equal("=B2", FormulaBar.Text);
         Assert.Equal("=B2", FloatingEditor.Text);
         Assert.False(Sheet.History.CanUndo);
+    }
+
+    [AvaloniaFact]
+    public void DraggedRangeIsInsertedIntoTheFormulaBarBuffer() {
+        Focus(FormulaBar);
+        Type("=SUM(");
+        _window.MouseDown(CellPoint(1, 1), MouseButton.Left);
+        _window.MouseMove(CellPoint(2, 2), RawInputModifiers.LeftMouseButton);
+        _window.MouseMove(CellPoint(3, 2), RawInputModifiers.LeftMouseButton);
+        _window.MouseUp(CellPoint(3, 2), MouseButton.Left);
+        Settle();
+        Assert.Equal("=SUM(B2:C4", FormulaBar.Text);
+        Assert.Equal("=SUM(B2:C4", FloatingEditor.Text);
+        Assert.True(FormulaBar.IsFocused);
+        Assert.False(Sheet.History.CanUndo);
+        Type(")");
+        Press(PhysicalKey.Enter);
+        Assert.Equal("=SUM(B2:C4)", A1.Expression);
     }
 
     [AvaloniaFact]
@@ -239,9 +358,31 @@ public class FormulaBarEditingTests {
         Settle();
     }
 
+    private TextBox StartInvalidEdit(bool useFormulaBar) {
+        if (useFormulaBar) {
+            Focus(FormulaBar);
+        }
+        Type("=1+");
+        return useFormulaBar ? FormulaBar : FloatingEditor;
+    }
+
+    private Point CellPoint(int row, int col) {
+        double x = Sheet.ColumnHeaders.Take(col).Sum(column => column.Width) + 5;
+        double y = Sheet.Rows.Take(row).Sum(item => item.Height) + 5;
+        return View.FindControl<Panel>("CellPanel")!.TranslatePoint(new Point(x, y), _window)!.Value;
+    }
+
+    private void Click(Control control) {
+        var center = new Point(control.Bounds.Width / 2, control.Bounds.Height / 2);
+        var point = control.TranslatePoint(center, _window)!.Value;
+        _window.MouseDown(point, MouseButton.Left);
+        Settle();
+        _window.MouseUp(point, MouseButton.Left);
+        Settle();
+    }
+
     private void InsertSum() {
-        var button = _window.GetVisualDescendants().OfType<Button>()
-            .Single(item => Equals(ToolTip.GetTip(item), "Functions"));
+        var button = FunctionsButton;
         button.Focus();
         button.Flyout!.ShowAt(button);
         Settle();
