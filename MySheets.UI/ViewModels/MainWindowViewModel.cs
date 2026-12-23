@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.IO;
 using System.Linq;
 using Avalonia.Layout;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -13,6 +14,9 @@ namespace MySheets.UI.ViewModels;
 
 public partial class MainWindowViewModel : ObservableObject
 {
+    // Every grid cell gets its own view model and controls, about 4 GB in total at this size.
+    public const int MaxLoadedCells = 100_000;
+
     private readonly FileService _fileService;
     private int _untitledCount = 1;
 
@@ -288,7 +292,8 @@ public partial class MainWindowViewModel : ObservableObject
         var cells = sheetDto.Cells.Where(cell => cell.Row >= 0 && cell.Col >= 0).ToList();
         int lastRow = cells.Select(cell => cell.Row).Concat(sheetDto.RowHeights.Keys).DefaultIfEmpty(-1).Max();
         int lastCol = cells.Select(cell => cell.Col).Concat(sheetDto.ColumnWidths.Keys).DefaultIfEmpty(-1).Max();
-        newSheet.EnsureGridSize(checked(lastRow + 1), checked(lastCol + 1));
+        EnsureLoadable(Math.Max(lastRow + 1L, newSheet.Rows.Count), Math.Max(lastCol + 1L, newSheet.ColumnHeaders.Count));
+        newSheet.EnsureGridSize(lastRow + 1, lastCol + 1);
 
         foreach (var cellDto in cells)
         {
@@ -329,5 +334,17 @@ public partial class MainWindowViewModel : ObservableObject
         newSheet.WorksheetName = sheetDto.SheetName;
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
+    }
+
+    private static void EnsureLoadable(long rows, long cols)
+    {
+        // Dividing keeps the check safe for coordinates whose product would overflow.
+        if (rows > MaxLoadedCells / cols)
+        {
+            throw new InvalidDataException(
+                $"This sheet is too large to open. Its data and formatting span {rows:N0} rows × {cols:N0} columns, " +
+                $"and MySheets can open up to {MaxLoadedCells:N0} cells. " +
+                "Clear any content or formatting far from your data, then try again.");
+        }
     }
 }
