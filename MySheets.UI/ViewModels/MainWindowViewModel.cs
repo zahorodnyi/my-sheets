@@ -277,29 +277,33 @@ public partial class MainWindowViewModel : ObservableObject
 
     public void SaveData(string path)
     {
-        if (ActiveSheet == null)
+        if (ActiveSheet != null)
         {
-            return;
+            SaveSheet(ActiveSheet, path);
         }
+    }
 
+    public void SaveSheet(SheetViewModel sheet, string path)
+    {
         var rowHeights = new Dictionary<int, double>();
-        for (int i = 0; i < ActiveSheet.Rows.Count; i++)
+        for (int i = 0; i < sheet.Rows.Count; i++)
         {
-            rowHeights[i] = ActiveSheet.Rows[i].Height;
+            rowHeights[i] = sheet.Rows[i].Height;
         }
 
         var colWidths = new Dictionary<int, double>();
-        for (int i = 0; i < ActiveSheet.ColumnHeaders.Count; i++)
+        for (int i = 0; i < sheet.ColumnHeaders.Count; i++)
         {
-            colWidths[i] = ActiveSheet.ColumnHeaders[i].Width;
+            colWidths[i] = sheet.ColumnHeaders[i].Width;
         }
 
         // The worksheet name only identifies a sheet within the file it was loaded from.
-        var worksheetName = IsSameFile(path, ActiveSheet.FilePath) ? ActiveSheet.WorksheetName : null;
-        ActiveSheet.WorksheetName = _fileService.Save(path, ActiveSheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
+        var worksheetName = IsSameFile(path, sheet.FilePath) ? sheet.WorksheetName : null;
+        sheet.WorksheetName = _fileService.Save(path, sheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
 
-        ActiveSheet.FilePath = path;
-        ActiveSheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
+        sheet.FilePath = path;
+        sheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
+        sheet.HasUnsavedChanges = false;
     }
 
     private static bool IsSameFile(string path, string? other) =>
@@ -358,6 +362,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         newSheet.FilePath = path;
         newSheet.WorksheetName = sheetDto.SheetName;
+        newSheet.HasUnsavedChanges = false;
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
     }
