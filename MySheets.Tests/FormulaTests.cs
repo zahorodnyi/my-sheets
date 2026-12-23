@@ -1042,4 +1042,39 @@ public class FormulaTests {
         var result = new FormulaEvaluator().Evaluate(formula, name => values[name]);
         Assert.Equal(7.0, result);
     }
+
+    [Theory]
+    [InlineData("6", "=MIN(A1:A5)", 0.0)]
+    [InlineData("-6", "=MAX(A1:A5)", 0.0)]
+    [InlineData("6", "=AVERAGE(A1:A5)", 3.0)]
+    [InlineData("6", "=MEDIAN(A1:A5)", 3.0)]
+    public void SetCell_Range_ShouldKeepExplicitZero(string number, string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, "0");
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(2, 0, "");
+        sheet.SetCell(4, 0, number);
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("AVERAGE")]
+    [InlineData("MIN")]
+    [InlineData("MAX")]
+    [InlineData("MEDIAN")]
+    public void SetCell_Range_ShouldPropagateErrorsAndCycles(string function) {
+        var sheet = new Worksheet();
+        sheet.SetCell(1, 0, "5");
+        sheet.SetCell(0, 1, $"={function}(A1:A3)");
+
+        sheet.SetCell(0, 0, "=1/0");
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 1).Value);
+
+        sheet.SetCell(0, 0, "=A1");
+        Assert.Equal("#CYCLE!", sheet.GetCell(0, 1).Value);
+
+        sheet.SetCell(0, 0, "5");
+        Assert.Equal(5.0, sheet.GetCell(0, 1).Value);
+    }
 }
