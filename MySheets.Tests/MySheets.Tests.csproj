@@ -20,6 +20,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\MySheets.Core\MySheets.Core.csproj" />
+      <ProjectReference Include="..\MySheets.UI\MySheets.UI.csproj" />
     </ItemGroup>
 
 </Project>

@@ -16,6 +16,10 @@ public partial class SheetViewModel : ObservableObject
     public Worksheet Worksheet { get; }
     public UndoRedoManager History { get; }
 
+    public event Action? BordersChanged;
+
+    internal void NotifyBordersChanged() => BordersChanged?.Invoke();
+
     private int _anchorRow;
     private int _anchorCol;
     private int _currentRow;

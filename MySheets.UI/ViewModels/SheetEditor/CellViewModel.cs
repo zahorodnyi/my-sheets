@@ -13,6 +13,8 @@ public class CellViewModel : ObservableObject
     private readonly Cell _model;
     private readonly Worksheet _sheet;
     private readonly SheetViewModel _parentVm;
+    private string? _cachedBorderText;
+    private Thickness _cachedBorderThickness;
 
     public CellViewModel(Cell model, Worksheet sheet, ColumnViewModel column, SheetViewModel parentVm)
     {
@@ -157,23 +159,33 @@ public class CellViewModel : ObservableObject
         get
         {
             var text = RawBorderThickness;
-            if (string.IsNullOrWhiteSpace(text) || text == SheetStyleDefaults.BorderThickness)
+            if (_cachedBorderText != text)
             {
-                return default;
+                _cachedBorderText = text;
+                _cachedBorderThickness = ParseBorderThickness(text);
             }
-            try
-            {
-                var border = Thickness.Parse(text);
-                return IsValid(border.Left) && IsValid(border.Top) && IsValid(border.Right) && IsValid(border.Bottom)
-                    ? border : default;
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
-            {
-                return default;
-            }
-
-            static bool IsValid(double side) => double.IsFinite(side) && side >= 0;
+            return _cachedBorderThickness;
         }
+    }
+
+    private static Thickness ParseBorderThickness(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text) || text == SheetStyleDefaults.BorderThickness)
+        {
+            return default;
+        }
+        try
+        {
+            var border = Thickness.Parse(text);
+            return IsValid(border.Left) && IsValid(border.Top) && IsValid(border.Right) && IsValid(border.Bottom)
+                ? border : default;
+        }
+        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException)
+        {
+            return default;
+        }
+
+        static bool IsValid(double side) => double.IsFinite(side) && side >= 0;
     }
 
     public HorizontalAlignment CellAlignment
@@ -239,9 +251,11 @@ public class CellViewModel : ObservableObject
             {
                 _model.BorderThickness = v;
                 OnPropertyChanged(nameof(BorderThickness));
+                _parentVm.NotifyBordersChanged();
             });
             _model.BorderThickness = thickness;
             OnPropertyChanged(nameof(BorderThickness));
+            _parentVm.NotifyBordersChanged();
         }
     }
 
@@ -252,6 +266,7 @@ public class CellViewModel : ObservableObject
 
     public void Refresh()
     {
+        bool borderChanged = _cachedBorderText != RawBorderThickness;
         OnPropertyChanged(nameof(IsBold));
         OnPropertyChanged(nameof(IsItalic));
         OnPropertyChanged(nameof(Value));
@@ -263,5 +278,9 @@ public class CellViewModel : ObservableObject
         OnPropertyChanged(nameof(Background));
         OnPropertyChanged(nameof(BorderThickness));
         OnPropertyChanged(nameof(CellAlignment));
+        if (borderChanged)
+        {
+            _parentVm.NotifyBordersChanged();
+        }
     }
 }

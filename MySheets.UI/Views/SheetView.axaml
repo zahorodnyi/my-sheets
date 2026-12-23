@@ -3,6 +3,7 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:sheetEditor="clr-namespace:MySheets.UI.ViewModels.SheetEditor"
+             xmlns:views="clr-namespace:MySheets.UI.Views"
              mc:Ignorable="d" d:DesignWidth="800" d:DesignHeight="450"
              x:Class="MySheets.UI.Views.SheetView"
              x:DataType="sheetEditor:SheetViewModel"
@@ -100,20 +101,17 @@
                                                     BorderThickness="0,0,1,1"
                                                     Background="{Binding Background}"/>
 
-                                            <Border BorderBrush="Black"
-                                                    BorderThickness="{Binding BorderThickness}">
-                                                <Panel ClipToBounds="False">
-                                                    <TextBlock Text="{Binding Value}"
-                                                               Foreground="{Binding Foreground}"
-                                                               FontSize="{Binding FontSize}"
-                                                               FontWeight="{Binding FontWeight}"
-                                                               FontStyle="{Binding FontStyle}"
-                                                               VerticalAlignment="Center"
-                                                               HorizontalAlignment="{Binding CellAlignment}"
-                                                               Padding="0,0,5,0"
-                                                               Margin="9,0,0,0"/>
-                                                </Panel>
-                                            </Border>
+                                            <Panel ClipToBounds="False">
+                                                <TextBlock Text="{Binding Value}"
+                                                           Foreground="{Binding Foreground}"
+                                                           FontSize="{Binding FontSize}"
+                                                           FontWeight="{Binding FontWeight}"
+                                                           FontStyle="{Binding FontStyle}"
+                                                           VerticalAlignment="Center"
+                                                           HorizontalAlignment="{Binding CellAlignment}"
+                                                           Padding="0,0,5,0"
+                                                           Margin="9,0,0,0"/>
+                                            </Panel>
                                         </Panel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -121,6 +119,8 @@
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
+
+                <views:SheetBorderLayer Sheet="{Binding}" IsHitTestVisible="False"/>
 
                 <Canvas x:Name="OverlayCanvas">
 
