@@ -131,6 +131,22 @@
     </Window.Styles>
 
     <DockPanel LastChildFill="True">
+        <AdornerLayer.Adorner>
+            <Grid x:Name="FileErrorPopup" Background="#50000000" IsVisible="False" KeyboardNavigation.TabNavigation="Cycle">
+                <Border Background="White" BorderBrush="#C0C0C0" BorderThickness="1" CornerRadius="4"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" Margin="20"
+                        Padding="20" MinWidth="300" MaxWidth="440" BoxShadow="0 4 10 0 #40000000">
+                    <StackPanel Spacing="15">
+                        <TextBlock x:Name="FileErrorTitle" FontWeight="Bold" FontSize="16" Foreground="#D93025"/>
+                        <TextBlock x:Name="FileErrorMessage" TextWrapping="Wrap" FontSize="14" Foreground="#333333"/>
+                        <Button x:Name="FileErrorOkButton" Content="OK" HorizontalAlignment="Right" Click="OnFileErrorOkClick"
+                                IsDefault="True" IsCancel="True"
+                                Background="#1A73E8" Foreground="White" Padding="15,6" CornerRadius="4"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </AdornerLayer.Adorner>
+
         <StackPanel DockPanel.Dock="Top">
             <Border Background="#F9FBFD" Padding="0,2">
                 <StackPanel Orientation="Horizontal" Spacing="5">
