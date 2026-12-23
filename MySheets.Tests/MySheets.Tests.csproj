@@ -8,6 +8,7 @@
     </PropertyGroup>
 
     <ItemGroup>
+        <PackageReference Include="Avalonia.Headless.XUnit" Version="11.3.9"/>
         <PackageReference Include="coverlet.collector" Version="6.0.4"/>
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1"/>
         <PackageReference Include="xunit" Version="2.9.3"/>
@@ -20,6 +21,7 @@
 
     <ItemGroup>
       <ProjectReference Include="..\MySheets.Core\MySheets.Core.csproj" />
+      <ProjectReference Include="..\MySheets.UI\MySheets.UI.csproj" />
     </ItemGroup>
 
 </Project>
