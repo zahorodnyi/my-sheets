@@ -107,13 +107,11 @@ public partial class MainWindow : Window
             {
                 string formula = $"={functionName.ToUpperInvariant()}()";
 
-                vm.ActiveSheet.SelectedCell.Expression = formula;
-
                 var sheetView = this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
 
                 if (sheetView != null)
                 {
-                    sheetView.StartEditing(caretOffsetFromEnd: 1);
+                    sheetView.StartEditing(formula, caretOffsetFromEnd: 1);
                 }
             }
         }

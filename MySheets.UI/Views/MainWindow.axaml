@@ -381,8 +381,8 @@
 
                     <TextBlock Grid.Column="2" Text="fx" FontFamily="Times New Roman" FontStyle="Italic" FontWeight="Bold" VerticalAlignment="Center" Foreground="#999999" FontSize="16" Margin="0,0,10,0"/>
 
+                    <!-- SheetView owns the text: it is an edit buffer until the edit is committed. -->
                     <TextBox x:Name="FormulaBar"
-                             Text="{Binding ActiveSheet.SelectedCell.Expression, Mode=TwoWay}"
                              Grid.Column="3"
                              Height="24"
                              BorderThickness="0"
