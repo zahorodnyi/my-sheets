@@ -344,6 +344,7 @@ public partial class SheetViewModel : ObservableObject
             return;
         }
         Rows.RemoveAt(Rows.Count - 1);
+        Worksheet.RemoveRow(Rows.Count);
         RestoreSelection();
     }
 
@@ -374,6 +375,7 @@ public partial class SheetViewModel : ObservableObject
                     row.Cells.RemoveAt(row.Cells.Count - 1);
                 }
             }
+            Worksheet.RemoveColumn(lastColIndex);
             RestoreSelection();
         }
     }
