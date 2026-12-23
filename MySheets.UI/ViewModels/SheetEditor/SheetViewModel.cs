@@ -24,6 +24,9 @@ public partial class SheetViewModel : ObservableObject
     [ObservableProperty] private string _name;
     [ObservableProperty] private string? _filePath;
 
+    /// <summary>Worksheet inside the .xlsx file at <see cref="FilePath"/> that this sheet is stored in.</summary>
+    public string? WorksheetName { get; set; }
+
     [ObservableProperty] private double _selectionX;
     [ObservableProperty] private double _selectionY;
     [ObservableProperty] private double _selectionWidth;

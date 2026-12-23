@@ -20,6 +20,8 @@ public record CellDto(
 );
 
 public class SheetDto {
+    /// <summary>Name of the worksheet an .xlsx file was loaded from; null for JSON files.</summary>
+    public string? SheetName { get; set; }
     public List<CellDto> Cells { get; set; } = new();
     public Dictionary<int, double> RowHeights { get; set; } = new();
     public Dictionary<int, double> ColumnWidths { get; set; } = new();
@@ -29,6 +31,8 @@ public class FileService {
     private const double PxToPoints = 0.75;
     private const double PxToCharWidth = 1.0 / 7.0;
     private const double MaxDateSerial = 2958466;
+    private const string DefaultSheetName = "Sheet1";
+    private const XLCellsUsedOptions ReadOptions = XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats;
 
     private static readonly JsonSerializerOptions JsonOptions = new() {
         WriteIndented = true,
@@ -43,9 +47,14 @@ public class FileService {
         cell.BorderThickness != CellDefaults.BorderThickness ||
         cell.TextAlignment != CellDefaults.TextAlignment;
 
-    public void Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
+    /// <summary>Saves the sheet and returns the name of the worksheet written, or null for JSON files.</summary>
+    /// <param name="sheetName">
+    /// Worksheet of the existing workbook the cells were loaded from, to update in place.
+    /// When null, the first worksheet is replaced, since that is the one <see cref="Load"/> reads.
+    /// </param>
+    public string? Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName = null) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
-            SaveAsXlsx(path, cells, rowHeights, colWidths);
+            return SaveAsXlsx(path, cells, rowHeights, colWidths, sheetName);
         }
         else {
             var cellDtos = cells
@@ -71,23 +80,15 @@ public class FileService {
 
             var json = JsonSerializer.Serialize(sheetData, JsonOptions);
             File.WriteAllText(path, json);
+            return null;
         }
     }
 
-    private static void SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
+    private static string SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName) {
         using var workbook = File.Exists(path) && new FileInfo(path).Length > 0
             ? new XLWorkbook(path)
             : new XLWorkbook();
-        var worksheetName = "Sheet1";
-        IXLWorksheet worksheet;
-
-        if (workbook.Worksheets.TryGetWorksheet(worksheetName, out var existingSheet)) {
-            worksheet = existingSheet;
-            worksheet.Clear();
-        }
-        else {
-            worksheet = workbook.Worksheets.Add(worksheetName);
-        }
+        var worksheet = PrepareWorksheet(workbook, sheetName, out var numberFormats);
 
         foreach (var kvp in rowHeights) {
             worksheet.Row(kvp.Key + 1).Height = kvp.Value * PxToPoints;
@@ -99,7 +100,8 @@ public class FileService {
 
         foreach (var cell in cells.Where(ShouldSave)) {
             var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
-
+            // Row and column styles survive clearing; a new cell must not inherit them.
+            xlCell.Style = worksheet.Style;
             WriteContent(xlCell, cell);
 
             if (cell.IsBold) xlCell.Style.Font.Bold = true;
@@ -131,7 +133,35 @@ public class FileService {
             }
         }
 
+        foreach (var format in numberFormats) {
+            format.Restore(worksheet);
+        }
+
         workbook.SaveAs(path);
+        return worksheet.Name;
+    }
+
+    private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string? sheetName, out List<SavedNumberFormat> numberFormats) {
+        numberFormats = [];
+        if (workbook.Worksheets.Count == 0) return workbook.Worksheets.Add(sheetName ?? DefaultSheetName);
+
+        if (sheetName == null) {
+            var first = workbook.Worksheet(1);
+            first.Clear();
+            return first;
+        }
+        if (!workbook.Worksheets.TryGetWorksheet(sheetName, out var worksheet)) {
+            // Renamed or deleted since it was loaded: add it back rather than overwrite another sheet.
+            return workbook.Worksheets.Add(sheetName, 1);
+        }
+
+        // MySheets does not model number formats, comments, merges or validation, so keep them.
+        numberFormats = worksheet.CellsUsed(ReadOptions)
+            .Where(cell => cell.Style.NumberFormat.NumberFormatId != 0)
+            .Select(SavedNumberFormat.From)
+            .ToList();
+        worksheet.Clear(XLClearOptions.Contents | XLClearOptions.NormalFormats);
+        return worksheet;
     }
 
     private static void WriteContent(IXLCell xlCell, Cell cell) {
@@ -157,6 +187,24 @@ public class FileService {
         else {
             // ClosedXML turns a leading apostrophe into Excel's quote-prefix style, like typing it in Excel.
             xlCell.Value = cell.Expression;
+        }
+    }
+
+    private readonly record struct SavedNumberFormat(int Row, int Col, bool HasFormula, XLDataType DataType, int Id, string Format) {
+        public static SavedNumberFormat From(IXLCell cell) => new(
+            cell.Address.RowNumber, cell.Address.ColumnNumber, cell.HasFormula, cell.DataType,
+            cell.Style.NumberFormat.NumberFormatId, cell.Style.NumberFormat.Format);
+
+        // A format is only valid for the kind of value it was chosen for: a number in a date format becomes a date.
+        public void Restore(IXLWorksheet worksheet) {
+            var cell = worksheet.Cell(Row, Col);
+            if (cell.HasFormula != HasFormula || (!HasFormula && cell.DataType != DataType)) return;
+            if (Id > 0) {
+                cell.Style.NumberFormat.NumberFormatId = Id;
+            }
+            else {
+                cell.Style.NumberFormat.Format = Format;
+            }
         }
     }
 
@@ -194,6 +242,7 @@ public class FileService {
         var result = new SheetDto();
         using var workbook = new XLWorkbook(path);
         var worksheet = workbook.Worksheet(1);
+        result.SheetName = worksheet.Name;
 
         foreach (var row in worksheet.Rows()) {
             result.RowHeights[row.RowNumber() - 1] = row.Height / PxToPoints;
@@ -202,7 +251,7 @@ public class FileService {
             result.ColumnWidths[col.ColumnNumber() - 1] = col.Width / PxToCharWidth;
         }
 
-        foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats)) {
+        foreach (var cell in worksheet.CellsUsed(ReadOptions)) {
             var style = cell.Style;
             var border = style.Border;
             string thickness = string.Join(",", Side(border.LeftBorder), Side(border.TopBorder),
