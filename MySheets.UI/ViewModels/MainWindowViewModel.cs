@@ -265,12 +265,18 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         // The worksheet name only identifies a sheet within the file it was loaded from.
-        var worksheetName = path == ActiveSheet.FilePath ? ActiveSheet.WorksheetName : null;
+        var worksheetName = IsSameFile(path, ActiveSheet.FilePath) ? ActiveSheet.WorksheetName : null;
         ActiveSheet.WorksheetName = _fileService.Save(path, ActiveSheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
 
         ActiveSheet.FilePath = path;
         ActiveSheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
     }
+
+    private static bool IsSameFile(string path, string? other) =>
+        other != null && string.Equals(
+            System.IO.Path.GetFullPath(path),
+            System.IO.Path.GetFullPath(other),
+            OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     public void LoadData(string path)
     {
