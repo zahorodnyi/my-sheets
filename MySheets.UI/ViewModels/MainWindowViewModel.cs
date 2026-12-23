@@ -15,6 +15,7 @@ public partial class MainWindowViewModel : ObservableObject
 {
     private readonly FileService _fileService;
     private int _untitledCount = 1;
+    private CellViewModel? _observedCell;
 
     public ObservableCollection<SheetViewModel> Sheets { get; } = new();
 
@@ -66,12 +67,34 @@ public partial class MainWindowViewModel : ObservableObject
         {
             newValue.PropertyChanged += ActiveSheetPropertyChanged;
         }
-        OnPropertyChanged(nameof(CurrentFontSize));
+        ObserveSelectedCell(newValue?.SelectedCell);
     }
 
     private void ActiveSheetPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName == nameof(SheetViewModel.SelectedCell))
+        {
+            ObserveSelectedCell(ActiveSheet?.SelectedCell);
+        }
+    }
+
+    private void ObserveSelectedCell(CellViewModel? cell)
+    {
+        if (_observedCell != null)
+        {
+            _observedCell.PropertyChanged -= SelectedCellPropertyChanged;
+        }
+        _observedCell = cell;
+        if (cell != null)
+        {
+            cell.PropertyChanged += SelectedCellPropertyChanged;
+        }
+        OnPropertyChanged(nameof(CurrentFontSize));
+    }
+
+    private void SelectedCellPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(CellViewModel.FontSize))
         {
             OnPropertyChanged(nameof(CurrentFontSize));
         }
