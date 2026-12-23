@@ -53,7 +53,7 @@ public partial class SheetViewModel : ObservableObject
     {
         Name = name;
         Worksheet = new Worksheet();
-        History = new UndoRedoManager(10);
+        History = new UndoRedoManager(100);
 
         ColumnHeaders = new ObservableCollection<ColumnViewModel>();
         Rows = new ObservableCollection<RowViewModel>();

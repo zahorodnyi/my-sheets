@@ -364,7 +364,7 @@
             </Border>
 
             <Border Height="36" Background="White" BorderBrush="#E0E0E0" BorderThickness="0,1,0,1" Padding="6">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <Grid ColumnDefinitions="Auto,Auto,Auto,*" VerticalAlignment="Center">
                     <TextBox Text="{Binding ActiveSheet.CurrentAddress}"
                              Width="75"
                              Height="24"
@@ -377,19 +377,19 @@
                              FontWeight="Bold"
                              Foreground="#666666"/>
 
-                    <Border Width="1" Height="16" Background="#E0E0E0" Margin="10,0"/>
+                    <Border Grid.Column="1" Width="1" Height="16" Background="#E0E0E0" Margin="10,0"/>
 
-                    <TextBlock Text="fx" FontFamily="Times New Roman" FontStyle="Italic" FontWeight="Bold" VerticalAlignment="Center" Foreground="#999999" FontSize="16" Margin="0,0,10,0"/>
+                    <TextBlock Grid.Column="2" Text="fx" FontFamily="Times New Roman" FontStyle="Italic" FontWeight="Bold" VerticalAlignment="Center" Foreground="#999999" FontSize="16" Margin="0,0,10,0"/>
 
+                    <!-- SheetView owns the text: it is an edit buffer until the edit is committed. -->
                     <TextBox x:Name="FormulaBar"
-                             Text="{Binding ActiveSheet.SelectedCell.Expression, Mode=TwoWay}"
-                             Width="300"
+                             Grid.Column="3"
                              Height="24"
                              BorderThickness="0"
                              Background="Transparent"
                              CornerRadius="0"
                              Watermark="Enter formula..."/>
-                </StackPanel>
+                </Grid>
             </Border>
         </StackPanel>
 

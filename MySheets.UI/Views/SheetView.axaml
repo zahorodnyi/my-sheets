@@ -156,7 +156,7 @@
                     <TextBlock Text="⚠️ Invalid Formula" FontWeight="Bold" FontSize="16" Foreground="#D93025"/>
                     <TextBlock Text="It looks as though your formula has an error. If you don't want to enter a formula, begin your text with an apostrophe (')."
                                TextWrapping="Wrap" FontSize="14" Foreground="#333333"/>
-                    <Button Content="OK" HorizontalAlignment="Right" Click="OnValidationOkClick"
+                    <Button x:Name="ValidationOkButton" Content="OK" HorizontalAlignment="Right" Click="OnValidationOkClick"
                             Background="#1A73E8" Foreground="White" Padding="15,6" CornerRadius="4"/>
                 </StackPanel>
             </Border>

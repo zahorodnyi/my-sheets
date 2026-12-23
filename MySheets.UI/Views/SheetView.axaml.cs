@@ -6,7 +6,9 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
+using CommunityToolkit.Mvvm.Input;
 
 using MySheets.UI.ViewModels.SheetEditor;
 
@@ -36,7 +38,9 @@ public partial class SheetView : UserControl
     private string _originalExpression = string.Empty;
 
     private TextBox? _formulaBar;
+    private TextBox? _lastFocusedEditor;
     private SheetViewModel? _observedSheet;
+    private CellViewModel? _observedCell;
 
     public SheetView()
     {
@@ -51,13 +55,28 @@ public partial class SheetView : UserControl
         CellPanel.AddHandler(PointerPressedEvent, OnCellPanelPointerPressed, RoutingStrategies.Tunnel);
 
         FloatingEditor.KeyDown += OnEditorKeyDown;
+        FloatingEditor.GotFocus += (s, e) => _lastFocusedEditor = FloatingEditor;
         FloatingEditor.LostFocus += OnEditorLostFocus;
-        FloatingEditor.TextChanged += OnFloatingEditorTextChanged;
+        FloatingEditor.PropertyChanged += OnEditorPropertyChanged;
+
+        // Key bindings on the focused control win over the sheet's, so these edit the buffer, not the sheet history.
+        OverrideHistoryKeys(FloatingEditor, FloatingEditor.Undo, FloatingEditor.Redo);
+        // The sheet must not change behind the validation error.
+        OverrideHistoryKeys(ValidationPopup, () => { }, () => { });
     }
 
-    public void StartEditing(int caretOffsetFromEnd = 0)
+    private static void OverrideHistoryKeys(InputElement target, Action undo, Action redo)
     {
-        if (DataContext is not SheetViewModel vm)
+        foreach (var modifier in new[] { KeyModifiers.Control, KeyModifiers.Meta })
+        {
+            target.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.Z, modifier), Command = new RelayCommand(undo) });
+            target.KeyBindings.Add(new KeyBinding { Gesture = new KeyGesture(Key.Y, modifier), Command = new RelayCommand(redo) });
+        }
+    }
+
+    public void StartEditing(string initialText, int caretOffsetFromEnd = 0)
+    {
+        if (ValidationPopup.IsVisible || DataContext is not SheetViewModel vm)
         {
             return;
         }
@@ -68,8 +87,8 @@ public partial class SheetView : UserControl
 
             if (FloatingEditor.IsVisible)
             {
-                int len = FloatingEditor.Text?.Length ?? 0;
-                FloatingEditor.CaretIndex = Math.Max(0, len - caretOffsetFromEnd);
+                SetEditorText(initialText);
+                FloatingEditor.CaretIndex = Math.Max(0, initialText.Length - caretOffsetFromEnd);
             }
         }
     }
@@ -78,15 +97,16 @@ public partial class SheetView : UserControl
     {
         base.OnAttachedToVisualTree(e);
         DataContextChanged += OnSheetChanged;
-        ObserveSheet(DataContext as SheetViewModel);
         _formulaBar = (TopLevel.GetTopLevel(this) as MainWindow)?.FormulaBarControl;
         if (_formulaBar != null)
         {
             _formulaBar.KeyDown += OnEditorKeyDown;
             _formulaBar.TextInput += OnEditorTextInput;
             _formulaBar.GotFocus += OnFormulaBarGotFocus;
-            _formulaBar.TextChanged += OnFormulaBarTextChanged;
+            _formulaBar.LostFocus += OnEditorLostFocus;
+            _formulaBar.PropertyChanged += OnEditorPropertyChanged;
         }
+        ObserveSheet(DataContext as SheetViewModel);
     }
 
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
@@ -98,7 +118,8 @@ public partial class SheetView : UserControl
             _formulaBar.KeyDown -= OnEditorKeyDown;
             _formulaBar.TextInput -= OnEditorTextInput;
             _formulaBar.GotFocus -= OnFormulaBarGotFocus;
-            _formulaBar.TextChanged -= OnFormulaBarTextChanged;
+            _formulaBar.LostFocus -= OnEditorLostFocus;
+            _formulaBar.PropertyChanged -= OnEditorPropertyChanged;
         }
         _formulaBar = null;
         base.OnDetachedFromVisualTree(e);
@@ -131,13 +152,27 @@ public partial class SheetView : UserControl
     private void SyncActiveCell()
     {
         var cell = _observedSheet?.SelectedCell;
+        if (_observedCell != cell)
+        {
+            if (_observedCell != null)
+            {
+                _observedCell.PropertyChanged -= OnCellPropertyChanged;
+            }
+            _observedCell = cell;
+            if (cell != null)
+            {
+                cell.PropertyChanged += OnCellPropertyChanged;
+            }
+        }
         _anchorRowIndex = cell?.Row ?? -1;
         _anchorColIndex = cell?.Col ?? -1;
         if (_editingCellViewModel != cell)
         {
             _editingCellViewModel = null;
             FloatingEditor.IsVisible = false;
+            HideValidationError();
         }
+        RefreshFormulaBar();
         if (_observedSheet != null)
         {
             UpdateActiveCellVisual(_observedSheet);
@@ -148,27 +183,34 @@ public partial class SheetView : UserControl
         }
     }
 
-    private void OnFloatingEditorTextChanged(object? sender, TextChangedEventArgs e)
+    private void OnCellPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (_isSyncingText || _formulaBar == null)
+        if (e.PropertyName == nameof(CellViewModel.Expression))
         {
-            return;
-        }
-
-        try
-        {
-            _isSyncingText = true;
-            _formulaBar.Text = FloatingEditor.Text;
-        }
-        finally
-        {
-            _isSyncingText = false;
+            RefreshFormulaBar();
         }
     }
 
-    private void OnFormulaBarTextChanged(object? sender, TextChangedEventArgs e)
+    private void RefreshFormulaBar()
     {
-        if (_isSyncingText || !FloatingEditor.IsVisible || _formulaBar == null)
+        if (_formulaBar != null && _editingCellViewModel == null)
+        {
+            _formulaBar.Text = _observedCell?.Expression ?? string.Empty;
+        }
+    }
+
+    // TextChanged is raised asynchronously and could copy a stale buffer after the edit has ended.
+    private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == TextBox.TextProperty && _editingCellViewModel != null && sender is TextBox editor)
+        {
+            SetEditorText(editor.Text);
+        }
+    }
+
+    private void SetEditorText(string? text)
+    {
+        if (_isSyncingText)
         {
             return;
         }
@@ -176,7 +218,11 @@ public partial class SheetView : UserControl
         try
         {
             _isSyncingText = true;
-            FloatingEditor.Text = _formulaBar.Text;
+            FloatingEditor.Text = text;
+            if (_formulaBar != null)
+            {
+                _formulaBar.Text = text;
+            }
         }
         finally
         {
@@ -186,7 +232,12 @@ public partial class SheetView : UserControl
 
     private void OnFormulaBarGotFocus(object? sender, GotFocusEventArgs e)
     {
-        if (ValidationPopup.IsVisible)
+        _lastFocusedEditor = _formulaBar;
+        // The error does not cover the formula bar, so clicking the bar goes back to fixing the formula.
+        HideValidationError();
+
+        // An edit in progress keeps its buffer when focus moves between the editors.
+        if (_editingCellViewModel != null)
         {
             return;
         }
@@ -325,6 +376,11 @@ public partial class SheetView : UserControl
         base.OnKeyDown(e);
         if (ValidationPopup.IsVisible)
         {
+            if (e.Key is Key.Escape or Key.Enter)
+            {
+                DismissValidationError();
+                e.Handled = true;
+            }
             return;
         }
 
@@ -516,13 +572,13 @@ public partial class SheetView : UserControl
         FloatingEditor.Width = rect.Width;
         FloatingEditor.Height = rect.Height;
 
-        FloatingEditor.Text = cell.Expression;
-        FloatingEditor.IsVisible = true;
-
+        SetEditorText(_originalExpression);
+        ClearTextHistory(FloatingEditor);
         if (_formulaBar != null)
         {
-            _formulaBar.Text = cell.Expression;
+            ClearTextHistory(_formulaBar);
         }
+        FloatingEditor.IsVisible = true;
 
         if (setFocus)
         {
@@ -531,14 +587,22 @@ public partial class SheetView : UserControl
         }
     }
 
+    // Disabling undo drops the text recorded for previously edited cells.
+    private static void ClearTextHistory(TextBox editor)
+    {
+        editor.IsUndoEnabled = false;
+        editor.IsUndoEnabled = true;
+    }
+
     private bool TryCommitEditor()
     {
-        if (!FloatingEditor.IsVisible && (_formulaBar == null || !_formulaBar.IsFocused))
+        if (_editingCellViewModel is not { } cell)
         {
+            RefreshFormulaBar();
             return true;
         }
 
-        string newExpression = FloatingEditor.IsVisible ? FloatingEditor.Text ?? "" : _formulaBar?.Text ?? "";
+        string newExpression = FloatingEditor.Text ?? string.Empty;
 
         if (DataContext is SheetViewModel vm)
         {
@@ -553,24 +617,16 @@ public partial class SheetView : UserControl
             }
         }
 
-        if (_editingCellViewModel != null)
-        {
-            _editingCellViewModel.Expression = newExpression;
-            _editingCellViewModel = null;
-        }
-
+        // End the edit first: hiding the focused editor raises LostFocus, which would commit again.
+        _editingCellViewModel = null;
         FloatingEditor.IsVisible = false;
+        cell.Expression = newExpression;
+        RefreshFormulaBar();
         return true;
     }
 
     private void CancelEditor()
     {
-        if (ValidationPopup.IsVisible)
-        {
-            HideValidationError();
-            return;
-        }
-
         if (DataContext is SheetViewModel vm)
         {
             vm.HideRefSelection();
@@ -578,43 +634,54 @@ public partial class SheetView : UserControl
 
         if (_editingCellViewModel != null)
         {
-            if (_formulaBar != null)
-            {
-                _formulaBar.Text = _originalExpression;
-            }
-
-            FloatingEditor.IsVisible = false;
+            SetEditorText(_originalExpression);
             _editingCellViewModel = null;
+            FloatingEditor.IsVisible = false;
+            RefreshFormulaBar();
             this.Focus();
         }
         else if (_formulaBar != null && _formulaBar.IsFocused)
         {
-            _formulaBar.Text = _originalExpression;
+            RefreshFormulaBar();
             this.Focus();
         }
     }
 
     private void OnEditorLostFocus(object? sender, RoutedEventArgs e)
     {
-        if (_formulaBar != null && _formulaBar.IsFocused)
-        {
-            return;
-        }
-
         if (ValidationPopup.IsVisible)
         {
             return;
         }
 
-        if (FloatingEditor.IsVisible)
+        // IsFocused is not updated yet on the control receiving focus.
+        var focused = TopLevel.GetTopLevel(this)?.FocusManager?.GetFocusedElement();
+        if (focused != null && (focused == FloatingEditor || focused == _formulaBar))
         {
-            TryCommitEditor();
+            return;
         }
+
+        // The editor's own cut/copy/paste menu takes focus while the edit is still in progress.
+        if (sender is TextBox { ContextFlyout.IsOpen: true })
+        {
+            return;
+        }
+
+        TryCommitEditor();
     }
 
     private void ShowValidationError()
     {
         ValidationPopup.IsVisible = true;
+
+        // The error can be raised by a focus change that is still in progress and would override a direct call.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (ValidationPopup.IsVisible)
+            {
+                ValidationOkButton.Focus();
+            }
+        });
     }
 
     private void HideValidationError()
@@ -622,18 +689,12 @@ public partial class SheetView : UserControl
         ValidationPopup.IsVisible = false;
     }
 
-    private void OnValidationOkClick(object? sender, RoutedEventArgs e)
+    private void OnValidationOkClick(object? sender, RoutedEventArgs e) => DismissValidationError();
+
+    private void DismissValidationError()
     {
         HideValidationError();
-
-        if (FloatingEditor.IsVisible)
-        {
-            FloatingEditor.Focus();
-        }
-        else if (_formulaBar != null && _formulaBar.IsFocused)
-        {
-            _formulaBar.Focus();
-        }
+        (_lastFocusedEditor ?? FloatingEditor).Focus();
     }
 
     private void OnPointerMoved(object? sender, PointerEventArgs e)
