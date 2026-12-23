@@ -10,7 +10,7 @@ public partial class Worksheet {
     // Only formulas whose edges were rejected need to be retried after edits.
     private readonly HashSet<Cell> _blocked = new();
 
-    [GeneratedRegex(@"[A-Za-z]+[1-9][0-9]*:[A-Za-z]+[1-9][0-9]*")]
+    [GeneratedRegex(@"\$?[A-Za-z]+\$?[1-9][0-9]*:\$?[A-Za-z]+\$?[1-9][0-9]*")]
     private static partial Regex RangeRegex();
 
     private readonly FormulaEvaluator _evaluator = new();

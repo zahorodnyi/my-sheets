@@ -986,4 +986,47 @@ public class FormulaTests {
         sheet.SetCell(0, 1, formula);
         Assert.Equal(expected, sheet.GetCell(0, 1).Value);
     }
+
+    [Theory]
+    [InlineData("=$A$1+1", 3.0)]
+    [InlineData("=$A1*A$2", 6.0)]
+    [InlineData("=-$a$1", -2.0)]
+    [InlineData("=SUM($A$1:$A$2)", 5.0)]
+    [InlineData("=SUM(A$1:$A2,$A$2)", 8.0)]
+    public void SetCell_AbsoluteReferences_ShouldEvaluateAndRecalculate(string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 1, formula);
+        sheet.SetCell(0, 0, "2");
+        sheet.SetCell(1, 0, "3");
+        Assert.True(sheet.IsFormulaValid(formula));
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=$$A1")]
+    [InlineData("=A$$1")]
+    [InlineData("=$")]
+    [InlineData("=$1")]
+    [InlineData("=A$")]
+    [InlineData("=A1$")]
+    [InlineData("=A$0")]
+    [InlineData("=$A$0")]
+    [InlineData("=$SUM(1)")]
+    [InlineData("=SUM($A$0:A2)")]
+    [InlineData("=SUM(A1:$$B2)")]
+    public void SetCell_MalformedAbsoluteReference_ShouldReturnError(string formula) {
+        var sheet = new Worksheet();
+        Assert.False(sheet.IsFormulaValid(formula));
+        sheet.SetCell(0, 2, formula);
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 2).Value);
+    }
+
+    [Theory]
+    [InlineData("=$A$1")]
+    [InlineData("=SUM($A$1:$B$2)")]
+    public void SetCell_AbsoluteSelfReference_ShouldReportCycle(string formula) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, formula);
+        Assert.Equal("#CYCLE!", sheet.GetCell(0, 0).Value);
+    }
 }

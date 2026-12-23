@@ -41,7 +41,7 @@ public partial class FormulaEvaluator {
     }
 
     // The final alternative captures unexpected characters so none are silently skipped.
-    [GeneratedRegex(@"[A-Za-z]+[0-9]+:[A-Za-z]+[0-9]+|[A-Za-z]+[0-9]*|[0-9.]+|\S")]
+    [GeneratedRegex(@"\$?[A-Za-z]+\$?[0-9]+:\$?[A-Za-z]+\$?[0-9]+|\$?[A-Za-z]+(?:\$?[0-9]+)?|[0-9.]+|\S")]
     private static partial Regex TokenRegex();
 
     private static IEnumerable<Token> Tokenize(string expression) {
@@ -63,7 +63,7 @@ public partial class FormulaEvaluator {
                 "," => Kind.Comma,
                 "SUM" or "AVERAGE" or "MAX" or "MIN" or "MEDIAN" => Kind.Function,
                 _ when text.Contains(':') => Kind.Range,
-                _ when char.IsAsciiLetter(text[0]) => Kind.Reference,
+                _ when text[0] == '$' || char.IsAsciiLetter(text[0]) => Kind.Reference,
                 _ => throw new FormatException("Unknown token.")
             };
             if (kind is Kind.Reference or Kind.Range) {
