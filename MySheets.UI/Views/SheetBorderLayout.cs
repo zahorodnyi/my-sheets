@@ -21,13 +21,13 @@ public static class SheetBorderLayout
         double[] colX = new double[colCount + 1];
         for (int c = 0; c < colCount; c++)
         {
-            colX[c + 1] = colX[c] + RoundSize(sheet.ColumnHeaders[c].Width, layoutScale);
+            colX[c + 1] = colX[c] + RoundSizeUp(sheet.ColumnHeaders[c].Width, layoutScale);
         }
 
         double[] rowY = new double[rowCount + 1];
         for (int r = 0; r < rowCount; r++)
         {
-            rowY[r + 1] = rowY[r] + RoundSize(sheet.Rows[r].Height, layoutScale);
+            rowY[r + 1] = rowY[r] + RoundSizeUp(sheet.Rows[r].Height, layoutScale);
         }
 
         for (int r = 0; r <= rowCount; r++)
@@ -121,7 +121,7 @@ public static class SheetBorderLayout
             ? sheet.Rows[rowEdge].Cells[col].BorderThickness.Top
             : 0;
         double raw = Math.Max(above, below);
-        return raw > 0 ? RoundSize(raw, layoutScale) : 0;
+        return raw > 0 ? RoundThickness(raw, layoutScale) : 0;
     }
 
     private static double GetVerticalThickness(
@@ -145,10 +145,20 @@ public static class SheetBorderLayout
             ? cells[colEdge].BorderThickness.Left
             : 0;
         double raw = Math.Max(left, right);
-        return raw > 0 ? RoundSize(raw, layoutScale) : 0;
+        return raw > 0 ? RoundThickness(raw, layoutScale) : 0;
     }
 
-    private static double RoundSize(double value, double layoutScale)
+    private static double RoundSizeUp(double value, double layoutScale)
+    {
+        if (double.IsFinite(layoutScale) && layoutScale > 0)
+        {
+            return LayoutHelper.RoundLayoutSizeUp(new Size(value, value), layoutScale, layoutScale).Width;
+        }
+
+        return value;
+    }
+
+    private static double RoundThickness(double value, double layoutScale)
     {
         if (double.IsFinite(layoutScale) && layoutScale > 0)
         {

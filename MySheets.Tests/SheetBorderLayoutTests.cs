@@ -58,9 +58,17 @@ public class SheetBorderLayoutTests {
 
         var rects = SheetBorderLayout.ComputeBorderRects(sheet);
 
-        // Shared vertical boundary between col 2 and col 3 is at x = 3 * 120 - 1 = 359
-        var sharedVertical = Assert.Single(rects, r => r.Width == 1 && r.X == 359);
-        Assert.Equal(new Rect(359, 25, 1, 50), sharedVertical);
+        // Two adjacent 2x2 outside boxes (cols 1..2 and 3..4, rows 1..2):
+        // top + bottom merged across cols 1..4, plus 3 vertical edges (left, shared middle, right).
+        Assert.Equal(
+            [
+                new Rect(119, 24, 481, 1),
+                new Rect(120, 74, 480, 1),
+                new Rect(119, 25, 1, 50),
+                new Rect(359, 25, 1, 50),
+                new Rect(599, 25, 1, 50)
+            ],
+            rects);
     }
 
     [Fact]
@@ -73,10 +81,14 @@ public class SheetBorderLayoutTests {
         sheet.StartSelection(1, 3);
         sheet.PasteData(copied);
 
+        var baseline = new SheetViewModel("Baseline");
+        SelectRange(baseline, 1, 1, 2, 4);
+        baseline.ApplyBorderSelection("All");
+
         var rects = SheetBorderLayout.ComputeBorderRects(sheet);
 
-        var sharedVertical = Assert.Single(rects, r => r.Width == 1 && r.X == 359);
-        Assert.Equal(new Rect(359, 25, 1, 50), sharedVertical);
+        Assert.Equal(SheetBorderLayout.ComputeBorderRects(baseline), rects);
+        Assert.DoesNotContain(rects, r => r.X == 360 && r.Width == 1);
     }
 
     [Fact]
@@ -196,21 +208,47 @@ public class SheetBorderLayoutTests {
     }
 
     [Fact]
-    public void FractionalLayoutScaleRoundsConsistentlyAndGuardsInvalidScale() {
-        var sheet = new SheetViewModel("Scale");
-        sheet.Rows[0].Height = 26.6;
-        SelectRange(sheet, 1, 1, 1, 1);
-        sheet.ApplyBorderSelection("All");
+    public void FractionalLayoutScaleRoundsRowAndColumnSizesUpToMatchAvaloniaMeasure() {
+        // At 125% scaling, default 25 DIP row height = 31.25 px -> Avalonia rounds UP to 32 px (25.6 DIP),
+        // and 1 DIP border thickness rounds to nearest 1 px (0.8 DIP).
+        var defaultSheet = new SheetViewModel("Scale125");
+        SelectRange(defaultSheet, 1, 1, 1, 1);
+        defaultSheet.ApplyBorderSelection("All");
 
-        var scaledRects = SheetBorderLayout.ComputeBorderRects(sheet, 1.25);
-        Assert.Equal(4, scaledRects.Count);
-        Assert.All(scaledRects, r => {
-            Assert.True(double.IsFinite(r.X) && double.IsFinite(r.Y));
-            Assert.True(r.Width > 0 && r.Height > 0);
-        });
+        var rects125 = SheetBorderLayout.ComputeBorderRects(defaultSheet, 1.25);
+        Assert.Equal(4, rects125.Count);
+        AssertRectClose(new Rect(119.2, 24.8, 120.8, 0.8), rects125[0]);
+        AssertRectClose(new Rect(120.0, 50.4, 120.0, 0.8), rects125[1]);
+        AssertRectClose(new Rect(119.2, 25.6, 0.8, 25.6), rects125[2]);
+        AssertRectClose(new Rect(239.2, 25.6, 0.8, 25.6), rects125[3]);
 
-        var infiniteScaleRects = SheetBorderLayout.ComputeBorderRects(sheet, double.PositiveInfinity);
-        Assert.Equal(SheetBorderLayout.ComputeBorderRects(sheet), infiniteScaleRects);
+        // At 100% scaling, font size 18 produces row height 18 * 1.4 = 25.2 -> rounds UP to 26 px.
+        var fontSheet = new SheetViewModel("Font18");
+        SelectRange(fontSheet, 0, 0, 2, 0);
+        fontSheet.SetFontSizeForSelection(18);
+        SelectRange(fontSheet, 2, 1, 2, 1);
+        fontSheet.ApplyBorderSelection("All");
+
+        var fontRects = SheetBorderLayout.ComputeBorderRects(fontSheet, 1.0);
+        Assert.Equal(
+            [
+                new Rect(119, 51, 121, 1), // top at 2 * 26 - 1 = 51
+                new Rect(120, 77, 120, 1), // bottom at 3 * 26 - 1 = 77
+                new Rect(119, 52, 1, 26),
+                new Rect(239, 52, 1, 26)
+            ],
+            fontRects);
+
+        // Non-finite scale falls back cleanly to unrounded coordinates.
+        var infiniteScaleRects = SheetBorderLayout.ComputeBorderRects(defaultSheet, double.PositiveInfinity);
+        Assert.Equal(SheetBorderLayout.ComputeBorderRects(defaultSheet), infiniteScaleRects);
+    }
+
+    private static void AssertRectClose(Rect expected, Rect actual) {
+        Assert.Equal(expected.X, actual.X, 6);
+        Assert.Equal(expected.Y, actual.Y, 6);
+        Assert.Equal(expected.Width, actual.Width, 6);
+        Assert.Equal(expected.Height, actual.Height, 6);
     }
 
     [Fact]
