@@ -24,6 +24,8 @@ public partial class SheetViewModel : ObservableObject
 
     internal void NotifyBordersChanged() => BordersChanged?.Invoke();
 
+    internal event EventHandler? SelectionGeometryUpdated;
+
     private int _anchorRow;
     private int _anchorCol;
     private int _currentRow;
@@ -298,6 +300,7 @@ public partial class SheetViewModel : ObservableObject
             return;
         }
         (SelectionX, SelectionY, SelectionWidth, SelectionHeight) = GetGeometry(Selection);
+        SelectionGeometryUpdated?.Invoke(this, EventArgs.Empty);
     }
 
     private (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)

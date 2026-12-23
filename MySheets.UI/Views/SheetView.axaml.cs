@@ -132,11 +132,13 @@ public partial class SheetView : UserControl
         if (_observedSheet != null)
         {
             _observedSheet.PropertyChanged -= OnSheetPropertyChanged;
+            _observedSheet.SelectionGeometryUpdated -= OnSelectionGeometryUpdated;
         }
         _observedSheet = sheet;
         if (sheet != null)
         {
             sheet.PropertyChanged += OnSheetPropertyChanged;
+            sheet.SelectionGeometryUpdated += OnSelectionGeometryUpdated;
         }
         SyncActiveCell();
     }
@@ -146,6 +148,14 @@ public partial class SheetView : UserControl
         if (e.PropertyName == nameof(SheetViewModel.SelectedCell))
         {
             SyncActiveCell();
+        }
+    }
+
+    private void OnSelectionGeometryUpdated(object? sender, EventArgs e)
+    {
+        if (_observedSheet != null)
+        {
+            UpdateActiveCellVisual(_observedSheet);
         }
     }
 
@@ -717,7 +727,6 @@ public partial class SheetView : UserControl
             _targetColumn.Width = Math.Max(30, _targetColumn.Width + delta);
             _lastMousePosition = currentPosition;
             vm.UpdateSelectionGeometry();
-            UpdateActiveCellVisual(vm);
 
         }
         else if (_isResizingRow && _targetRow != null)
@@ -728,7 +737,6 @@ public partial class SheetView : UserControl
             _targetRow.IsHeightManual = true;
             _lastMousePosition = currentPosition;
             vm.UpdateSelectionGeometry();
-            UpdateActiveCellVisual(vm);
 
         }
         else if (_isSelecting)
