@@ -1,0 +1,27 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MySheets.UI.Views.UnsavedChangesDialog"
+        Title="Unsaved Changes"
+        Width="420"
+        SizeToContent="Height"
+        CanResize="False"
+        ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
+        Background="White">
+
+    <StackPanel Margin="20" Spacing="15">
+        <TextBlock x:Name="Question" TextWrapping="Wrap" FontWeight="Bold" FontSize="16" Foreground="#333333"/>
+        <TextBlock Text="Your changes will be lost if you don't save them."
+                   TextWrapping="Wrap" FontSize="14" Foreground="#333333"/>
+        <TextBlock x:Name="SaveError" IsVisible="False" TextWrapping="Wrap" FontSize="14" Foreground="#D93025"/>
+
+        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+            <Button x:Name="DiscardButton" Grid.Column="0" Content="Don't Save" Click="OnDiscardClick"
+                    Background="#F0F0F0" Foreground="#D93025" Padding="15,6" CornerRadius="4"/>
+            <Button x:Name="CancelButton" Grid.Column="2" Content="Cancel" Click="OnCancelClick" IsCancel="True"
+                    Background="#F0F0F0" Foreground="#333333" Padding="15,6" CornerRadius="4" Margin="0,0,8,0"/>
+            <Button x:Name="SaveButton" Grid.Column="3" Content="Save" Click="OnSaveClick" IsDefault="True"
+                    Background="#1A73E8" Foreground="White" Padding="15,6" CornerRadius="4"/>
+        </Grid>
+    </StackPanel>
+</Window>
