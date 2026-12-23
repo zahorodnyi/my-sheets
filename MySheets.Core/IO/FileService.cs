@@ -28,6 +28,7 @@ public class SheetDto {
 public class FileService {
     private const double PxToPoints = 0.75;
     private const double PxToCharWidth = 1.0 / 7.0;
+    private const double MaxDateSerial = 2958466;
 
     private static readonly JsonSerializerOptions JsonOptions = new() {
         WriteIndented = true,
@@ -99,15 +100,7 @@ public class FileService {
         foreach (var cell in cells.Where(ShouldSave)) {
             var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
 
-            if (cell.Type == CellType.Formula) {
-                xlCell.FormulaA1 = cell.Expression[1..];
-            }
-            else if (cell.Type == CellType.Number && cell.Value is double number && double.IsFinite(number)) {
-                xlCell.Value = number;
-            }
-            else {
-                xlCell.Value = cell.Expression;
-            }
+            WriteContent(xlCell, cell);
 
             if (cell.IsBold) xlCell.Style.Font.Bold = true;
             if (cell.IsItalic) xlCell.Style.Font.Italic = true;
@@ -139,6 +132,32 @@ public class FileService {
         }
 
         workbook.SaveAs(path);
+    }
+
+    private static void WriteContent(IXLCell xlCell, Cell cell) {
+        if (cell.Expression.Length == 0) return;
+        // Excel only keeps content in the top-left cell of a merged range.
+        if (xlCell.MergedRange() is { } merged && !merged.FirstCell().Address.Equals(xlCell.Address)) merged.Unmerge();
+
+        if (cell.Type == CellType.Formula) {
+            xlCell.FormulaA1 = cell.Expression[1..];
+        }
+        else if (cell.Type == CellType.Number && cell.Value is double number && double.IsFinite(number)) {
+            xlCell.Value = number;
+        }
+        else if (cell.Type == CellType.Boolean && CellLiteral.TryParse(cell.Expression, out bool boolean)) {
+            xlCell.Value = boolean;
+        }
+        else if (cell.Type == CellType.Date && CellLiteral.TryParse(cell.Expression, out DateTime date)) {
+            xlCell.Value = date;
+        }
+        else if (cell.Type == CellType.Time && CellLiteral.TryParse(cell.Expression, out TimeSpan time)) {
+            xlCell.Value = time;
+        }
+        else {
+            // ClosedXML turns a leading apostrophe into Excel's quote-prefix style, like typing it in Excel.
+            xlCell.Value = cell.Expression;
+        }
     }
 
     private static XLBorderStyleValues BorderStyle(string thickness) =>
@@ -184,10 +203,6 @@ public class FileService {
         }
 
         foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats)) {
-            string expression = cell.HasFormula
-                ? "=" + cell.FormulaA1
-                : cell.Value.ToString(CultureInfo.InvariantCulture);
-
             var style = cell.Style;
             var border = style.Border;
             string thickness = string.Join(",", Side(border.LeftBorder), Side(border.TopBorder),
@@ -196,7 +211,7 @@ public class FileService {
             result.Cells.Add(new CellDto(
                 cell.Address.RowNumber - 1,
                 cell.Address.ColumnNumber - 1,
-                expression,
+                ReadExpression(cell),
                 style.Font.FontSize,
                 style.Font.Bold,
                 style.Font.Italic,
@@ -212,6 +227,24 @@ public class FileService {
         }
         return result;
     }
+
+    private static string ReadExpression(IXLCell cell) {
+        if (cell.HasFormula) return "=" + cell.FormulaA1;
+
+        var value = cell.Value;
+        return value.Type switch {
+            XLDataType.Text => Cell.ToTextExpression(value.GetText()),
+            XLDataType.Boolean => CellLiteral.Format(value.GetBoolean()),
+            XLDataType.DateTime when IsExcelDate(value) => CellLiteral.Format(value.GetDateTime()),
+            XLDataType.TimeSpan when IsExcelDate(value) => CellLiteral.Format(value.GetTimeSpan()),
+            XLDataType.Number or XLDataType.DateTime or XLDataType.TimeSpan =>
+                value.GetUnifiedNumber().ToString(CultureInfo.InvariantCulture),
+            _ => value.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    // Excel cannot display serial numbers outside this range as a date or time.
+    private static bool IsExcelDate(XLCellValue value) => value.GetUnifiedNumber() is >= 0 and < MaxDateSerial;
 
     private static string Side(XLBorderStyleValues border) => border == XLBorderStyleValues.None ? "0" : "1";
 
