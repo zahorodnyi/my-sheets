@@ -19,7 +19,8 @@ public partial class FormulaEvaluator {
         };
     }
 
-    public object Evaluate(string expression, Func<string, object> getVariableValue) {
+    // A null variable value marks a cell without a number: ranges skip it, single references read it as zero.
+    public object Evaluate(string expression, Func<string, object?> getVariableValue) {
         if (string.IsNullOrEmpty(expression)) return string.Empty;
         try {
             return EvaluateRpn(ShuntingYard(Tokenize(expression)), getVariableValue);
@@ -141,7 +142,7 @@ public partial class FormulaEvaluator {
         return output;
     }
 
-    private static object EvaluateRpn(List<Token> tokens, Func<string, object> resolve) {
+    private static object EvaluateRpn(List<Token> tokens, Func<string, object?> resolve) {
         var stack = new Stack<double>();
         var argumentStarts = new Stack<int>();
         foreach (var token in tokens) {
@@ -158,8 +159,8 @@ public partial class FormulaEvaluator {
                     foreach (var (row, col) in CellReferenceUtility.ParseRange(token.Text)) {
                         var item = resolve(FormattableString.Invariant($"{CellReferenceUtility.GetColumnName(col)}{row + 1}"));
                         if (item is "#CYCLE!" or "#ERROR!") return item;
+                        if (item is null) continue;
                         stack.Push(Convert.ToDouble(item, CultureInfo.InvariantCulture));
-
                     }
                     break;
                 case Kind.BeginArguments:
@@ -190,6 +191,9 @@ public partial class FormulaEvaluator {
     }
 
     private static double Aggregate(string function, double[] values) {
+        if (values.Length == 0 && function != "SUM") {
+            throw new ArithmeticException("No numeric values to aggregate.");
+        }
         if (function == "MEDIAN") {
             Array.Sort(values);
             int mid = values.Length / 2;

@@ -115,14 +115,14 @@ public partial class Worksheet {
         }
     }
 
-    private object GetCellValue(string cellReference) {
-        if (!_cells.TryGetValue(CellReferenceUtility.ParseReference(cellReference), out var cell)) return 0.0;
+    private object? GetCellValue(string cellReference) {
+        if (!_cells.TryGetValue(CellReferenceUtility.ParseReference(cellReference), out var cell)) return null;
         return cell.Value switch {
             "#CYCLE!" or "#ERROR!" => cell.Value,
             double number => number,
             int integer => (double)integer,
             string text when double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number) => number,
-            _ => 0.0
+            _ => null
         };
     }
 

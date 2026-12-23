@@ -943,4 +943,47 @@ public class FormulaTests {
         sheet.SetCell(0, 0, "=SUM(1, AVERAGE(5/0))");
         Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
     }
+
+    // A1 is numeric, A2 is text, A3 is cleared and A4 is never allocated.
+    [Theory]
+    [InlineData("12", "=SUM(A1:A4)", 12.0)]
+    [InlineData("12", "=AVERAGE(A1:A4)", 12.0)]
+    [InlineData("12", "=MIN(A1:A4)", 12.0)]
+    [InlineData("12", "=MEDIAN(A1:A4)", 12.0)]
+    [InlineData("-12", "=MAX(A1:A4)", -12.0)]
+    [InlineData("12", "=AVERAGE(A1:A4,6)", 9.0)]
+    public void SetCell_Range_ShouldSkipEmptyAndTextCells(string number, string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, number);
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(2, 0, "");
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=SUM(A1:A3)", 0.0)]
+    [InlineData("=AVERAGE(A1:A3)", "#ERROR!")]
+    [InlineData("=MIN(A1:A3)", "#ERROR!")]
+    [InlineData("=MAX(A1:A3)", "#ERROR!")]
+    [InlineData("=MEDIAN(A1:A3)", "#ERROR!")]
+    [InlineData("=SUM(1,AVERAGE(A1:A3))", "#ERROR!")]
+    public void SetCell_Range_WithoutNumbers(string formula, object expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
+    [InlineData("=A1+1", 1.0)]
+    [InlineData("=A2+1", 1.0)]
+    [InlineData("=SUM(A1,5)", 5.0)]
+    [InlineData("=AVERAGE(A1,10)", 5.0)]
+    public void SetCell_SingleReference_ToEmptyOrTextCell_ShouldReadZero(string formula, double expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(1, 0, "label");
+        sheet.SetCell(0, 1, formula);
+        Assert.Equal(expected, sheet.GetCell(0, 1).Value);
+    }
 }
