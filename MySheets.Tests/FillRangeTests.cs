@@ -33,6 +33,22 @@ public class FillRangeTests {
         Assert.Equal(second, At(3).Expression);
     }
 
+    [Theory]
+    [InlineData("1,3,5", "7,9,11")]
+    [InlineData("0.1,0.2,0.3,0.4", "0.5,0.6,0.7")]
+    [InlineData("1,10,1", "1,10,1")]
+    [InlineData("1,2,10", "1,2,10")]
+    [InlineData("1,3,6,7", "1,3,6")]
+    [InlineData("1,=1+2,5", "1,=1+2,5")]
+    public void OnlyExtrapolatesWhenEverySourceCellFitsTheSeries(string pattern, string expected) {
+        var values = pattern.Split(',');
+        for (int i = 0; i < values.Length; i++) Cell(i, 0).Expression = values[i];
+        _sheet.StartSelection(0, 0);
+        _sheet.UpdateSelection(values.Length - 1, 0);
+        _sheet.FillRange(values.Length + 2, 0);
+        Assert.Equal(expected.Split(','), Enumerable.Range(values.Length, 3).Select(i => Cell(i, 0).Expression));
+    }
+
     [Fact]
     public void ColumnsRepeatOrExtrapolateIndependentlyAndUndoTogether() {
         Cell(0, 0).Expression = "5";
