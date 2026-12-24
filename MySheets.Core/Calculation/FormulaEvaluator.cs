@@ -23,8 +23,11 @@ public class FormulaEvaluator {
 
     internal bool IsValid(string expression) => FormulaParser.Parse(expression) != null;
 
-    internal static FormulaValue Evaluate(Expression root, Func<int, int, FormulaValue> resolve) =>
-        new Evaluation(resolve).Evaluate(root);
+    internal static FormulaValue Evaluate(Expression root, Func<int, int, FormulaValue> resolve) {
+        var result = new Evaluation(resolve).Evaluate(root);
+        // Keep blanks distinct within expressions, but publish the same zero that the cell displays.
+        return result.Kind == ValueKind.Blank ? Numeric(0) : result;
+    }
 
     private sealed class Evaluation(Func<int, int, FormulaValue> resolve) {
         public FormulaValue Evaluate(Expression expression) {

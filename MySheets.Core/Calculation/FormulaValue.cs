@@ -18,7 +18,8 @@ internal readonly record struct FormulaValue {
 
     public static FormulaValue Error => new(ValueKind.Error);
     public static FormulaValue Cycle => new(ValueKind.Cycle);
-    public static FormulaValue Numeric(double value) => double.IsFinite(value) ? new(ValueKind.Number, value) : Error;
+    public static FormulaValue Numeric(double value) =>
+        double.IsFinite(value) ? new(ValueKind.Number, value == 0 ? 0 : value) : Error;
     public static FormulaValue Logical(bool value) => new(ValueKind.Boolean, value ? 1 : 0);
     public static FormulaValue String(string text) => new(ValueKind.Text, text: text);
 
@@ -31,7 +32,6 @@ internal readonly record struct FormulaValue {
         _ => Numeric(Convert.ToDouble(value, CultureInfo.InvariantCulture))
     };
 
-    // A blank remains distinct from zero until the formula result is published.
     public object Result => Kind switch {
         ValueKind.Text => Text!,
         ValueKind.Boolean => IsTrue,

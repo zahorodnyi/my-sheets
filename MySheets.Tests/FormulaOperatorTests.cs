@@ -6,6 +6,52 @@ namespace MySheets.Tests;
 
 public class FormulaOperatorTests {
     [Theory]
+    [InlineData("=AVERAGE(B1:B1)", 0.0)]
+    [InlineData("=MIN(B1:B1)", 0.0)]
+    [InlineData("=MAX(B1:B1)", 0.0)]
+    [InlineData("=MEDIAN(B1:B1)", 0.0)]
+    [InlineData("=COUNT(B1:B1)", 1.0)]
+    [InlineData("=COUNTA(B1:B1)", 1.0)]
+    [InlineData("=B1&\"x\"", "0x")]
+    [InlineData("=B1=\"\"", false)]
+    [InlineData("=COUNTIF(B1:B1,0)", 1.0)]
+    [InlineData("=AND(B1:B1)", false)]
+    public void DownstreamFormulasReadPublishedBlankAsZero(string formula, object expected) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 1, "=A1");
+        sheet.SetCell(0, 2, formula);
+        Assert.Equal(0.0, sheet.GetCell(0, 1).Value);
+        Assert.Equal(expected, sheet.GetCell(0, 2).Value);
+
+        sheet.SetCell(0, 0, "7");
+        sheet.SetCell(0, 0, "");
+        Assert.Equal(expected, sheet.GetCell(0, 2).Value);
+    }
+
+    [Theory]
+    [InlineData("=IF(TRUE,A1,5)")]
+    [InlineData("=IFERROR(A1,5)")]
+    public void BlankBecomesZeroOnlyAtTheFormulaBoundary(string formula) {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 1, formula);
+        sheet.SetCell(0, 2, "=A1=\"\"");
+        sheet.SetCell(0, 3, "=COUNTA(A1)");
+        sheet.SetCell(0, 4, "=COUNT(B1)");
+        Assert.Equal(true, sheet.GetCell(0, 2).Value);
+        Assert.Equal(0.0, sheet.GetCell(0, 3).Value);
+        Assert.Equal(1.0, sheet.GetCell(0, 4).Value);
+    }
+
+    [Theory]
+    [InlineData("=-0")]
+    [InlineData("=ROUND(-0.4,0)")]
+    public void ZeroHasNoNegativeSign(string formula) {
+        var evaluator = new FormulaEvaluator();
+        Assert.False(double.IsNegative(Assert.IsType<double>(evaluator.Evaluate(formula, _ => null))));
+        Assert.Equal("0x", evaluator.Evaluate(formula + "&\"x\"", _ => null));
+    }
+
+    [Theory]
     [InlineData("=2^3^2", 512.0)]
     [InlineData("=-2^2", -4.0)]
     [InlineData("=(-2)^2", 4.0)]
