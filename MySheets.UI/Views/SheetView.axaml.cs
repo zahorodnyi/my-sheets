@@ -287,30 +287,23 @@ public partial class SheetView : UserControl
 
     private void OnEditorKeyDown(object? sender, KeyEventArgs e)
     {
-        if (ValidationPopup.IsVisible)
+        if (IsBlocked)
         {
             return;
         }
 
-        if (e.Key == Key.Enter)
+        bool tab = e.Key == Key.Tab && e.KeyModifiers is KeyModifiers.None or KeyModifiers.Shift;
+        if (e.Key == Key.Enter || tab)
         {
+            e.Handled = true;
             if (TryCommitEditor())
             {
-                this.Focus();
-                e.Handled = true;
-
-                if (DataContext is SheetViewModel vm && _anchorRowIndex != -1)
+                Focus();
+                if (DataContext is SheetViewModel { SelectedCell: not null } vm)
                 {
-                    int nextRow = Math.Min(_anchorRowIndex + 1, vm.Rows.Count - 1);
-                    vm.StartSelection(nextRow, _anchorColIndex);
-                    _anchorRowIndex = nextRow;
-                    UpdateActiveCellVisual(vm);
-                    EnsureCellVisible(nextRow, _anchorColIndex, vm);
+                    int step = e.KeyModifiers.HasFlag(KeyModifiers.Shift) ? -1 : 1;
+                    MoveSelection(vm, tab ? 0 : 1, tab ? step : 0, extend: false);
                 }
-            }
-            else
-            {
-                e.Handled = true;
             }
             return;
         }
@@ -355,7 +348,7 @@ public partial class SheetView : UserControl
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
-        if (ValidationPopup.IsVisible)
+        if (IsBlocked || _isFilling)
         {
             return;
         }
@@ -396,8 +389,13 @@ public partial class SheetView : UserControl
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (TopLevel.GetTopLevel(this) is MainWindow { IsSheetBlocked: true } || _isFilling)
+        {
+            return;
+        }
         if (ValidationPopup.IsVisible)
         {
+            if (e.Key == Key.Tab) e.Handled = true;
             if (e.Key is Key.Escape or Key.Enter)
             {
                 DismissValidationError();
@@ -409,30 +407,32 @@ public partial class SheetView : UserControl
         _isCommandModifierActive = (e.KeyModifiers & KeyModifiers.Control) != 0 ||
                                    (e.KeyModifiers & KeyModifiers.Meta) != 0;
 
-        bool isEditing = (FloatingEditor.IsVisible && FloatingEditor.IsFocused) ||
-                         (_formulaBar != null && _formulaBar.IsFocused);
-
-        if (!isEditing && !FloatingEditor.IsVisible && DataContext is SheetViewModel vm)
+        if (e.Handled || e.Source is TextBox || FloatingEditor.IsVisible || _formulaBar?.IsFocused == true ||
+            DataContext is not SheetViewModel vm || vm.Rows.Count == 0 || vm.ColumnHeaders.Count == 0)
         {
+            return;
+        }
 
-            if (e.Key == Key.Delete || e.Key == Key.Back)
+        if (e.KeyModifiers is KeyModifiers.Control or KeyModifiers.Meta)
+        {
+            if (vm.SelectedCell == null) return;
+            if (e.Key is Key.B or Key.I)
             {
-                vm.ClearSelectionContent();
                 e.Handled = true;
-                return;
+                if (e.Key == Key.B) vm.ToggleBold();
+                else vm.ToggleItalic();
             }
-
-            if (_isCommandModifierActive && e.Key is Key.C or Key.V &&
-                TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
+            else if (e.Key is Key.C or Key.X or Key.V && TopLevel.GetTopLevel(this)?.Clipboard is { } clipboard)
             {
                 e.Handled = true;
                 try
                 {
-                    if (e.Key == Key.C)
+                    if (e.Key is Key.C or Key.X)
                     {
-                        await clipboard.SetTextAsync(vm.CopySelection());
+                        await clipboard.SetTextAsync(e.Key == Key.X ? vm.CutSelection() : vm.CopySelection());
                     }
-                    else if (await clipboard.TryGetTextAsync() is { } text && DataContext == vm)
+                    else if (await clipboard.TryGetTextAsync() is { } text && DataContext == vm && !IsBlocked &&
+                             !FloatingEditor.IsVisible)
                     {
                         vm.PasteData(text);
                     }
@@ -441,37 +441,49 @@ public partial class SheetView : UserControl
                 {
                     Debug.WriteLine(ex);
                 }
-                return;
             }
-
-            if (vm.Rows.Count == 0 || vm.ColumnHeaders.Count == 0)
-            {
-                return;
-            }
-
-            int row = Math.Max(0, _anchorRowIndex);
-            int col = Math.Max(0, _anchorColIndex);
-            switch (e.Key)
-            {
-                case Key.Up:
-                    row = Math.Max(0, row - 1);
-                    break;
-                case Key.Down:
-                    row = Math.Min(vm.Rows.Count - 1, row + 1);
-                    break;
-                case Key.Left:
-                    col = Math.Max(0, col - 1);
-                    break;
-                case Key.Right:
-                    col = Math.Min(vm.ColumnHeaders.Count - 1, col + 1);
-                    break;
-                default:
-                    return;
-            }
-            vm.StartSelection(row, col);
-            EnsureCellVisible(row, col, vm);
-            e.Handled = true;
+            return;
         }
+
+        if (e.KeyModifiers is not (KeyModifiers.None or KeyModifiers.Shift)) return;
+        bool shift = e.KeyModifiers == KeyModifiers.Shift;
+        switch (e.Key)
+        {
+            case Key.Delete or Key.Back when vm.SelectedCell != null:
+                vm.ClearSelectionContent();
+                break;
+            case Key.F2 when !shift && vm.SelectedCell != null:
+                ActivateFloatingEditor(_anchorRowIndex, _anchorColIndex, vm, setFocus: true);
+                break;
+            case Key.Tab:
+                MoveSelection(vm, 0, shift ? -1 : 1, extend: false);
+                break;
+            case Key.Up:
+                MoveSelection(vm, -1, 0, shift);
+                break;
+            case Key.Down:
+                MoveSelection(vm, 1, 0, shift);
+                break;
+            case Key.Left:
+                MoveSelection(vm, 0, -1, shift);
+                break;
+            case Key.Right:
+                MoveSelection(vm, 0, 1, shift);
+                break;
+            default:
+                return;
+        }
+        e.Handled = true;
+    }
+
+    private void MoveSelection(SheetViewModel vm, int rows, int cols, bool extend)
+    {
+        var (row, col) = extend ? vm.SelectionEnd : (_anchorRowIndex, _anchorColIndex);
+        row = Math.Clamp(Math.Max(0, row) + rows, 0, vm.Rows.Count - 1);
+        col = Math.Clamp(Math.Max(0, col) + cols, 0, vm.ColumnHeaders.Count - 1);
+        if (extend && vm.SelectedCell != null) vm.UpdateSelection(row, col);
+        else vm.StartSelection(row, col);
+        EnsureCellVisible(row, col, vm);
     }
 
     private void OnCellPanelPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -625,6 +637,15 @@ public partial class SheetView : UserControl
     {
         editor.IsUndoEnabled = false;
         editor.IsUndoEnabled = true;
+    }
+
+    internal bool PrepareForSave()
+    {
+        if (IsBlocked || _isFilling) return false;
+        if (_editingCellViewModel == null) return true;
+        if (!TryCommitEditor()) return false;
+        Focus();
+        return true;
     }
 
     private bool TryCommitEditor()

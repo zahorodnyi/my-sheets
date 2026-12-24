@@ -36,6 +36,211 @@ public sealed class SheetInteractionTests : IDisposable {
 
     private static void Settle() => Dispatcher.UIThread.RunJobs();
 
+    [AvaloniaFact]
+    public void ShiftArrowsKeepTheAnchorAndScrollTheMovingEdge() {
+        Sheet.StartSelection(1, 1);
+        var anchor = Sheet.SelectedCell;
+        Press(PhysicalKey.ArrowUp, RawInputModifiers.Shift);
+        Press(PhysicalKey.ArrowLeft, RawInputModifiers.Shift);
+        Assert.Equal("A1:B2", Sheet.CurrentAddress);
+        Press(PhysicalKey.ArrowRight, RawInputModifiers.Shift);
+        Press(PhysicalKey.ArrowDown, RawInputModifiers.Shift);
+        Assert.Equal("B2", Sheet.CurrentAddress);
+        for (int i = 0; i < 12; i++) Press(PhysicalKey.ArrowRight, RawInputModifiers.Shift);
+        Assert.Equal("B2:N2", Sheet.CurrentAddress);
+        Assert.Same(anchor, Sheet.SelectedCell);
+        Assert.True(View.FindControl<ScrollViewer>("MainScrollViewer")!.Offset.X > 0);
+    }
+
+    [AvaloniaFact]
+    public void TabClampsAtEdgesAndF2PlacesCaretAtEnd() {
+        Press(PhysicalKey.Tab, RawInputModifiers.Shift);
+        Assert.Equal("A1", Sheet.CurrentAddress);
+        Press(PhysicalKey.Tab);
+        Assert.Equal("B1", Sheet.CurrentAddress);
+        Sheet.SelectedCell!.Expression = "hello";
+        Press(PhysicalKey.F2);
+        Assert.True(Editor.IsFocused);
+        Assert.Equal(5, Editor.CaretIndex);
+        Assert.False(Handle.IsVisible);
+        Press(PhysicalKey.Escape);
+        Sheet.StartSelection(0, 24);
+        Press(PhysicalKey.Tab);
+        Assert.Equal("Y1", Sheet.CurrentAddress);
+        Assert.True(View.FindControl<ScrollViewer>("MainScrollViewer")!.Offset.X > 0);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public void TabCommitsFromEitherEditorAndReturnsFocusToSheet(bool bar, bool backwards) {
+        Sheet.StartSelection(0, 1);
+        if (bar) Bar.Focus();
+        else Press(PhysicalKey.F2);
+        _window.KeyTextInput("=1+2");
+        Press(PhysicalKey.Tab, backwards ? RawInputModifiers.Shift : RawInputModifiers.None);
+        Assert.Equal("=1+2", Sheet.Rows[0].Cells[1].Expression);
+        Assert.Equal(backwards ? "A1" : "C1", Sheet.CurrentAddress);
+        Assert.True(View.IsFocused);
+        Assert.False(Editor.IsVisible);
+        Sheet.Undo();
+        Assert.False(Sheet.History.CanUndo);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(RawInputModifiers.Control)]
+    [InlineData(RawInputModifiers.Meta)]
+    public void FormatCutAndPasteActOnTheWholeSelection(RawInputModifiers modifier) {
+        Sheet.Rows[0].Cells[0].Expression = "=C1";
+        Sheet.Rows[0].Cells[1].Expression = "text";
+        Sheet.UpdateSelection(0, 1);
+        Press(PhysicalKey.B, modifier);
+        Press(PhysicalKey.I, modifier);
+        Assert.True(Sheet.Rows[0].Cells[0].IsBold);
+        Assert.True(Sheet.Rows[0].Cells[1].IsItalic);
+        Press(PhysicalKey.X, modifier);
+        Assert.Empty(Sheet.Rows[0].Cells[0].Expression);
+        Assert.Empty(Sheet.Rows[0].Cells[1].Expression);
+        Assert.False(Sheet.Rows[0].Cells[0].IsBold);
+        Sheet.StartSelection(1, 0);
+        Press(PhysicalKey.V, modifier);
+        Assert.Equal("=C1", Sheet.SelectedCell!.Expression);
+        Assert.True(Sheet.SelectedCell.IsBold);
+        Assert.Equal("text", Sheet.Rows[1].Cells[1].Expression);
+        Press(PhysicalKey.C, modifier);
+        Sheet.StartSelection(2, 0);
+        Press(PhysicalKey.V, modifier);
+        Assert.Equal("=C2", Sheet.SelectedCell!.Expression);
+    }
+
+    [AvaloniaTheory]
+    [InlineData("FormulaBar")]
+    [InlineData("FloatingEditor")]
+    [InlineData("FontSizeEditor")]
+    public void TextBoxesKeepTheirOwnShortcuts(string name) {
+        Sheet.SelectedCell!.Expression = "unchanged";
+        if (name == "FloatingEditor") Press(PhysicalKey.F2);
+        var box = name == "FloatingEditor" ? Editor : _window.FindControl<TextBox>(name)!;
+        box.Focus();
+        Settle();
+        Press(PhysicalKey.B, RawInputModifiers.Control);
+        Press(PhysicalKey.I, RawInputModifiers.Control);
+        Press(PhysicalKey.ArrowRight, RawInputModifiers.Shift);
+        Press(PhysicalKey.X, RawInputModifiers.Control);
+        Assert.Equal("A1", Sheet.CurrentAddress);
+        Assert.False(Sheet.SelectedCell.IsBold);
+        Assert.False(Sheet.SelectedCell.IsItalic);
+        Assert.Equal("unchanged", Sheet.SelectedCell.Expression);
+        Assert.True(box.IsFocused);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(PhysicalKey.Tab, RawInputModifiers.None)]
+    [InlineData(PhysicalKey.Tab, RawInputModifiers.Shift)]
+    [InlineData(PhysicalKey.S, RawInputModifiers.Control)]
+    [InlineData(PhysicalKey.S, RawInputModifiers.Meta | RawInputModifiers.Shift)]
+    public void InvalidEditBlocksNavigationFormattingAndSave(PhysicalKey key, RawInputModifiers modifiers) {
+        Bar.Focus();
+        _window.KeyTextInput("=1+");
+        Press(key, modifiers);
+        var popup = View.FindControl<Grid>("ValidationPopup")!;
+        Assert.True(popup.IsVisible);
+        Press(PhysicalKey.B, RawInputModifiers.Control);
+        Press(PhysicalKey.Tab);
+        Press(PhysicalKey.ArrowDown, RawInputModifiers.Shift);
+        Press(PhysicalKey.S, RawInputModifiers.Control);
+        Assert.True(popup.IsVisible);
+        Assert.False(Handle.IsVisible);
+        Assert.Equal("A1", Sheet.CurrentAddress);
+        Assert.False(Sheet.History.CanUndo);
+        Assert.True(Editor.IsVisible);
+        Assert.Equal("=1+", Editor.Text);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SaveCommitsTheBufferBeforeWriting(bool bar) {
+        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
+        try {
+            Sheet.FilePath = path;
+            if (bar) Bar.Focus();
+            else Press(PhysicalKey.F2);
+            _window.KeyTextInput("typed value");
+            Press(PhysicalKey.S, bar ? RawInputModifiers.Control : RawInputModifiers.Meta);
+            Assert.False(Editor.IsVisible);
+            Assert.Equal("typed value", Sheet.SelectedCell!.Expression);
+            Assert.False(Sheet.HasUnsavedChanges);
+            Assert.Contains("typed value", File.ReadAllText(path));
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    private sealed class SavePathDialog(string path) : IUnsavedChangesDialogs {
+        public Task<string?> PickSavePathAsync(SheetViewModel sheet) => Task.FromResult<string?>(path);
+        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError) =>
+            throw new InvalidOperationException("Unexpected close prompt");
+    }
+
+    [AvaloniaFact]
+    public void SaveAsCommitsToTheChosenPathWithoutOverwritingTheOriginal() {
+        string original = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
+        string copy = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
+        try {
+            _main.SaveSheet(Sheet, original);
+            string before = File.ReadAllText(original);
+            _main.Dialogs = new SavePathDialog(copy);
+            Bar.Focus();
+            _window.KeyTextInput("new value");
+            Press(PhysicalKey.S, RawInputModifiers.Control | RawInputModifiers.Shift);
+            Assert.Equal(copy, Sheet.FilePath);
+            Assert.Contains("new value", File.ReadAllText(copy));
+            Assert.Equal(before, File.ReadAllText(original));
+            Assert.False(Editor.IsVisible);
+        }
+        finally {
+            File.Delete(original);
+            File.Delete(copy);
+        }
+    }
+
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WindowModalsBlockSheetActionsEvenWhenKeysAreSentToTheSheet(bool unsaved) {
+        Sheet.SelectedCell!.Expression = "keep";
+        Task<UnsavedChangesChoice>? choice = null;
+        if (unsaved) choice = _window.AskToSaveAsync(Sheet, null);
+        else _window.OpenFile(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json"));
+        Settle();
+        Assert.False(Handle.IsVisible);
+        foreach (var key in new[] { Key.B, Key.X, Key.S, Key.F2, Key.Tab, Key.Right }) {
+            View.RaiseEvent(new KeyEventArgs {
+                RoutedEvent = InputElement.KeyDownEvent,
+                Key = key,
+                KeyModifiers = key is Key.B or Key.X or Key.S ? KeyModifiers.Control : KeyModifiers.None
+            });
+        }
+        Assert.Equal("keep", Sheet.SelectedCell.Expression);
+        Assert.False(Sheet.SelectedCell.IsBold);
+        Assert.True(Sheet.HasUnsavedChanges);
+        Assert.False(Editor.IsVisible);
+        Assert.Equal("A1", Sheet.CurrentAddress);
+        if (choice != null) {
+            _window.OwnedWindows.Single().Close();
+            Assert.Equal(UnsavedChangesChoice.Cancel, await choice);
+        }
+        else Press(PhysicalKey.Enter);
+        Settle();
+        Assert.Empty(_window.OwnedWindows);
+        Assert.False(Editor.IsVisible);
+        Assert.True(Handle.IsVisible);
+    }
+
     private void Press(PhysicalKey key, RawInputModifiers modifiers = RawInputModifiers.None) {
         _window.KeyPressQwerty(key, modifiers);
         _window.KeyReleaseQwerty(key, modifiers);

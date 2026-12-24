@@ -195,6 +195,9 @@ public partial class SheetViewModel : ObservableObject
         UpdateAddressText();
     }
 
+    internal void ToggleBold() => ApplyToSelection(cell => cell.IsBold = !cell.IsBold);
+    internal void ToggleItalic() => ApplyToSelection(cell => cell.IsItalic = !cell.IsItalic);
+
     public void ApplyStyleToSelection(Action<CellViewModel> applyAction) => ApplyToSelection(applyAction);
 
     private void ApplyToSelection(Action<CellViewModel> apply)
