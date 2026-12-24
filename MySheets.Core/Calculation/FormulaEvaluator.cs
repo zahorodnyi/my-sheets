@@ -128,18 +128,30 @@ public class FormulaEvaluator {
 
             var second = Evaluate(args[1]).AsNumber(false);
             if (second.IsError) return second;
-            double divisor = second.Number;
             if (call.Name == "MOD") {
+                double divisor = second.Number;
                 return divisor == 0 ? Error : Numeric(number - divisor * Math.Floor(number / divisor));
             }
+            return Round(number, Math.Truncate(second.Number));
+        }
 
-            double digits = Math.Truncate(second.Number);
-            if (digits >= 0) {
-                return digits > 15 ? first : Numeric(Math.Round(number, (int)digits, MidpointRounding.AwayFromZero));
+        private static FormulaValue Round(double number, double digits) {
+            if (digits is >= 0 and <= 15) {
+                return Numeric(Math.Round(number, (int)digits, MidpointRounding.AwayFromZero));
             }
             if (digits < -308) return Numeric(0);
-            double scale = Math.Pow(10, -digits);
-            return Numeric(Math.Round(number / scale, MidpointRounding.AwayFromZero) * scale);
+            if (digits < 0) {
+                double scale = Math.Pow(10, -digits);
+                return Numeric(Math.Round(number / scale, MidpointRounding.AwayFromZero) * scale);
+            }
+            // Math.Round only accepts 0..15 digits, but tiny values can still have
+            // significant digits beyond that. Split the scale to avoid overflowing it.
+            if (digits > 323) return Numeric(number);
+            double factor = Math.Pow(10, Math.Min(digits, 308));
+            double extra = Math.Pow(10, Math.Max(digits - 308, 0));
+            double scaled = number * factor * extra;
+            if (Math.Abs(scaled) >= 1e16) return Numeric(number);
+            return Numeric(Math.Round(scaled, MidpointRounding.AwayFromZero) / extra / factor);
         }
 
         private IEnumerable<(FormulaValue Value, Expression Source)> Values(Call call) {
