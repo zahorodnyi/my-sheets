@@ -19,6 +19,8 @@ public partial class SheetView : UserControl
     private bool _isResizingColumn;
     private bool _isResizingRow;
     private bool _isSelecting;
+    private bool _isFilling;
+    private Point _fillStart;
     private bool _isSyncingText;
 
     private bool _isCommandModifierActive;
@@ -53,6 +55,11 @@ public partial class SheetView : UserControl
         };
 
         CellPanel.AddHandler(PointerPressedEvent, OnCellPanelPointerPressed, RoutingStrategies.Tunnel);
+        FillHandle.PointerCaptureLost += (_, _) => CancelFill();
+        ValidationPopup.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) UpdateFillHandle();
+        };
 
         FloatingEditor.KeyDown += OnEditorKeyDown;
         FloatingEditor.GotFocus += (s, e) => _lastFocusedEditor = FloatingEditor;
@@ -149,6 +156,7 @@ public partial class SheetView : UserControl
         {
             SyncActiveCell();
         }
+        if (e.PropertyName == nameof(SheetViewModel.IsSelectionVisible)) UpdateFillHandle();
     }
 
     private void OnSelectionGeometryUpdated(object? sender, EventArgs e)
@@ -161,6 +169,7 @@ public partial class SheetView : UserControl
 
     private void SyncActiveCell()
     {
+        CancelFill();
         var cell = _observedSheet?.SelectedCell;
         if (_observedCell != cell)
         {
@@ -190,6 +199,7 @@ public partial class SheetView : UserControl
         else
         {
             ActiveCellBorder.IsVisible = false;
+            FillHandle.IsVisible = false;
         }
     }
 
@@ -212,6 +222,7 @@ public partial class SheetView : UserControl
     // TextChanged is raised asynchronously and could copy a stale buffer after the edit has ended.
     private void OnEditorPropertyChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
     {
+        if (e.Property == IsVisibleProperty && sender == FloatingEditor) UpdateFillHandle();
         if (e.Property == TextBox.TextProperty && _editingCellViewModel != null && sender is TextBox editor)
         {
             SetEditorText(editor.Text);
@@ -465,7 +476,7 @@ public partial class SheetView : UserControl
 
     private void OnCellPanelPointerPressed(object? sender, PointerPressedEventArgs e)
     {
-        if (ValidationPopup.IsVisible)
+        if (IsBlocked)
         {
             e.Handled = true;
             return;
@@ -483,6 +494,16 @@ public partial class SheetView : UserControl
         }
         if (_isResizingColumn || _isResizingRow)
         {
+            return;
+        }
+
+        if (e.Source == FillHandle)
+        {
+            Focus();
+            _isFilling = true;
+            _fillStart = e.GetPosition(OverlayCanvas);
+            e.Pointer.Capture(FillHandle);
+            e.Handled = true;
             return;
         }
 
@@ -709,24 +730,72 @@ public partial class SheetView : UserControl
         (_lastFocusedEditor ?? FloatingEditor).Focus();
     }
 
+    private bool IsBlocked => ValidationPopup.IsVisible || TopLevel.GetTopLevel(this) is MainWindow { IsSheetBlocked: true };
+
+    internal void UpdateFillHandle()
+    {
+        if (_observedSheet is not { IsSelectionVisible: true } vm || FloatingEditor.IsVisible || IsBlocked)
+        {
+            FillHandle.IsVisible = false;
+            CancelFill();
+            return;
+        }
+        Canvas.SetLeft(FillHandle, vm.SelectionX + vm.SelectionWidth - FillHandle.Width / 2);
+        Canvas.SetTop(FillHandle, vm.SelectionY + vm.SelectionHeight - FillHandle.Height / 2);
+        FillHandle.IsVisible = true;
+    }
+
+    private void CancelFill()
+    {
+        _isFilling = false;
+        FillPreview.IsVisible = false;
+    }
+
+    private (int Row, int Col)? GetFillEnd(Point point, SheetViewModel vm)
+    {
+        // A click on the part of the handle outside the selection is not a drag.
+        if (((Vector)(point - _fillStart)).Length < 4) return null;
+        double dx = point.X - Math.Clamp(point.X, vm.SelectionX, vm.SelectionX + vm.SelectionWidth);
+        double dy = point.Y - Math.Clamp(point.Y, vm.SelectionY, vm.SelectionY + vm.SelectionHeight);
+        if (dx == 0 && dy == 0) return null;
+        var (row, col) = GetRowColumnAt(Math.Max(0, point.X), Math.Max(0, point.Y), vm);
+        return Math.Abs(dy) >= Math.Abs(dx) ? (row, vm.Selection.StartCol) : (vm.Selection.StartRow, col);
+    }
+
     private void OnPointerMoved(object? sender, PointerEventArgs e)
     {
         if (DataContext is not SheetViewModel vm)
         {
             return;
         }
-        if (ValidationPopup.IsVisible)
+        if (IsBlocked)
         {
             return;
         }
 
-        if (_isResizingColumn && _targetColumn != null)
+        if (_isFilling)
+        {
+            var end = GetFillEnd(e.GetPosition(OverlayCanvas), vm);
+            if (end is { } cell && vm.Selection.FillTarget(cell.Row, cell.Col) is { } target)
+            {
+                var (x, y, width, height) = vm.GetGeometry(target);
+                Canvas.SetLeft(FillPreview, x);
+                Canvas.SetTop(FillPreview, y);
+                FillPreview.Width = width;
+                FillPreview.Height = height;
+                FillPreview.IsVisible = true;
+            }
+            else
+            {
+                FillPreview.IsVisible = false;
+            }
+        }
+        else if (_isResizingColumn && _targetColumn != null)
         {
             var currentPosition = e.GetPosition(this);
             var delta = currentPosition.X - _lastMousePosition.X;
             _targetColumn.Width = Math.Max(30, _targetColumn.Width + delta);
             _lastMousePosition = currentPosition;
-            vm.UpdateSelectionGeometry();
 
         }
         else if (_isResizingRow && _targetRow != null)
@@ -736,7 +805,6 @@ public partial class SheetView : UserControl
             _targetRow.Height = Math.Max(20, _targetRow.Height + delta);
             _targetRow.IsHeightManual = true;
             _lastMousePosition = currentPosition;
-            vm.UpdateSelectionGeometry();
 
         }
         else if (_isSelecting)
@@ -765,6 +833,18 @@ public partial class SheetView : UserControl
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
+        if (_isFilling)
+        {
+            CancelFill();
+            e.Pointer.Capture(null);
+            if (!IsBlocked && DataContext is SheetViewModel vm && GetFillEnd(e.GetPosition(OverlayCanvas), vm) is { } end)
+            {
+                vm.FillRange(end.Row, end.Col);
+                EnsureCellVisible(end.Row, end.Col, vm);
+            }
+            e.Handled = true;
+            return;
+        }
         _isResizingColumn = false;
         _isResizingRow = false;
         _isSelecting = false;
@@ -816,6 +896,7 @@ public partial class SheetView : UserControl
 
     private void UpdateActiveCellVisual(SheetViewModel vm)
     {
+        UpdateFillHandle();
         if (_anchorRowIndex < 0 || _anchorRowIndex >= vm.Rows.Count ||
             _anchorColIndex < 0 || _anchorColIndex >= vm.ColumnHeaders.Count)
         {

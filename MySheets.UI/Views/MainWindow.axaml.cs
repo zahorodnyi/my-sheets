@@ -20,10 +20,16 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
     private bool _isCloseConfirmed;
 
     internal TextBox FormulaBarControl => FormulaBar;
+    internal bool IsSheetBlocked => FileErrorPopup.IsVisible || OwnedWindows.Count > 0;
+    private SheetView? SheetView => this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
 
     public MainWindow()
     {
         InitializeComponent();
+        FileErrorPopup.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) SheetView?.UpdateFillHandle();
+        };
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -69,13 +75,22 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
     }
 
-    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
+    public async Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
     {
         if (WindowState == WindowState.Minimized)
         {
             WindowState = WindowState.Normal;
         }
-        return new UnsavedChangesDialog(sheet.Name, saveError).ShowDialog<UnsavedChangesChoice>(this);
+        var choice = new UnsavedChangesDialog(sheet.Name, saveError).ShowDialog<UnsavedChangesChoice>(this);
+        SheetView?.UpdateFillHandle();
+        try
+        {
+            return await choice;
+        }
+        finally
+        {
+            SheetView?.UpdateFillHandle();
+        }
     }
 
     private async void OnOpenFileClick(object? sender, RoutedEventArgs e)
