@@ -17,4 +17,12 @@ internal readonly record struct CellRange(int Top, int Left, int Bottom, int Rig
             }
         }
     }
+
+    public CellRange ResizeLike(CellRange other) {
+        int bottom = checked(Top + (other.Bottom - other.Top));
+        int right = checked(Left + (other.Right - other.Left));
+        // A reference must also fit its one-based row in an int.
+        if (bottom == int.MaxValue) throw new ArgumentException("Row out of range.");
+        return new(Top, Left, bottom, right);
+    }
 }

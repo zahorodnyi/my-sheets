@@ -42,6 +42,8 @@ public class FormulaEvaluator {
                     return call.Name switch {
                         "IF" or "IFERROR" or "NOT" => Conditional(call),
                         "AND" or "OR" => LogicalAggregate(call),
+                        "COUNT" or "COUNTA" => Count(call),
+                        "COUNTIF" or "SUMIF" => ConditionalAggregate(call),
                         "ROUND" or "ABS" or "SQRT" or "MOD" => MathFunction(call),
                         _ => Aggregate(call)
                     };
@@ -173,6 +175,43 @@ public class FormulaEvaluator {
                 "MAX" => Numeric(numbers.Max()),
                 _ => Error
             };
+        }
+
+        private FormulaValue Count(Call call) {
+            double count = 0;
+            foreach (var (value, source) in Values(call)) {
+                if (call.Name == "COUNT") {
+                    if (value.Kind == ValueKind.Number) count++;
+                }
+                else if (!value.IsEmpty || source is not (Area or Reference)) {
+                    count++;
+                }
+            }
+            return Numeric(count);
+        }
+
+        private FormulaValue ConditionalAggregate(Call call) {
+            var args = call.Arguments;
+            var range = ((Area)args[0]).Range;
+            var criteria = Evaluate(args[1]);
+            if (criteria.IsError) return criteria;
+            var condition = Criterion.Parse(criteria);
+            var sumRange = args.Length == 3 ? ((Area)args[2]).Range : range;
+            double total = 0;
+            foreach (var (row, col) in range.Cells()) {
+                var value = resolve(row, col);
+                if (!condition.Matches(value)) continue;
+                if (call.Name == "COUNTIF") {
+                    total++;
+                    continue;
+                }
+                if (args.Length == 3) {
+                    value = resolve(sumRange.Top + (row - range.Top), sumRange.Left + (col - range.Left));
+                }
+                if (value.IsError) return value;
+                if (value.Kind == ValueKind.Number) total += value.Number;
+            }
+            return Numeric(total);
         }
     }
 }
