@@ -16,6 +16,11 @@ internal static partial class FormulaReferenceHelper
             return null;
         }
         caret = Math.Clamp(caret, 0, text.Length);
+        // Escaped quotes occur in pairs, so only an odd count leaves a literal open.
+        if (text.AsSpan(0, caret).Count('"') % 2 != 0)
+        {
+            return null;
+        }
         int index = caret - 1;
         while (index >= 0 && char.IsWhiteSpace(text[index]))
         {
@@ -25,7 +30,7 @@ internal static partial class FormulaReferenceHelper
         {
             return null;
         }
-        if ("+-*/(=,&".Contains(text[index]))
+        if ("+-*/(=,&<>^".Contains(text[index]))
         {
             return (caret, 0);
         }
