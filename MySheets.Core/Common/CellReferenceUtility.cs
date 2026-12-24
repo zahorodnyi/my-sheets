@@ -6,12 +6,15 @@ public static partial class CellReferenceUtility {
     [GeneratedRegex(@"\A\$?([A-Za-z]+)\$?([1-9][0-9]*)\z")]
     private static partial Regex ReferenceRegex();
 
-    [GeneratedRegex(@"(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
+    // Consume literals first, including an unfinished literal while editing.
+    private const string QuotedText = "\"(?:[^\"]|\"\")*(?:\"|\\z)";
+
+    [GeneratedRegex(QuotedText + @"|(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
     private static partial Regex StandaloneReferenceRegex();
 
     // Unlike dependency extraction, shifting also visits both endpoints of a range.
     // A name like LOG10 followed by an opening parenthesis is a function call.
-    [GeneratedRegex(@"(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$]|\s*\()")]
+    [GeneratedRegex(QuotedText + @"|(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$]|\s*\()")]
     private static partial Regex FormulaReferenceRegex();
 
     public static string ShiftFormulaReferences(string? formula, int rowDelta, int colDelta) {
@@ -21,6 +24,7 @@ public static partial class CellReferenceUtility {
 
         return FormulaReferenceRegex().Replace(formula, match => {
             string reference = match.Value;
+            if (reference.StartsWith('"')) return reference;
             bool lockColumn = reference.StartsWith('$');
             bool lockRow = reference.IndexOf('$', 1) >= 0;
             try {
@@ -59,28 +63,12 @@ public static partial class CellReferenceUtility {
 
     public static IEnumerable<(int Row, int Col)> ExtractReferences(string formula) {
         foreach (Match match in StandaloneReferenceRegex().Matches(formula)) {
-            yield return ParseReference(match.Value);
+            if (!match.Value.StartsWith('"')) yield return ParseReference(match.Value);
         }
     }
 
-    public static IEnumerable<(int Row, int Col)> ParseRange(string rangeExpression) {
-        var parts = rangeExpression.Split(':');
-        if (parts.Length != 2) throw new ArgumentException("Invalid range format");
-
-        var start = ParseReference(parts[0]);
-        var end = ParseReference(parts[1]);
-
-        int r1 = Math.Min(start.Row, end.Row);
-        int r2 = Math.Max(start.Row, end.Row);
-        int c1 = Math.Min(start.Col, end.Col);
-        int c2 = Math.Max(start.Col, end.Col);
-
-        for (int r = r1; r <= r2; r++) {
-            for (long c = c1; c <= c2; c++) {
-                yield return (r, (int)c);
-            }
-        }
-    }
+    public static IEnumerable<(int Row, int Col)> ParseRange(string rangeExpression) =>
+        CellRange.Parse(rangeExpression).Cells();
 
     public static string GetColumnName(int index) {
         ArgumentOutOfRangeException.ThrowIfNegative(index);

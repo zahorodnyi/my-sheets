@@ -1,4 +1,5 @@
 using System.Globalization;
+using MySheets.Core.Calculation;
 
 namespace MySheets.Core.Domain;
 
@@ -27,7 +28,27 @@ public class Cell {
             DetermineType();
         }
     }
-    public object? Value { get; set; }
+    // Keep typed errors distinct from formula text such as ="#ERROR!".
+    private object? _value;
+    public object? Value {
+        get => _value is FormulaValue formula ? formula.Result : _value;
+        set => _value = value;
+    }
+
+    internal FormulaValue CalculationValue {
+        get {
+            if (Expression.Length == 0) return default;
+            if (Type == CellType.Boolean && CellLiteral.TryParse(Expression, out bool flag)) {
+                return FormulaValue.Logical(flag);
+            }
+            return _value switch {
+                FormulaValue formula => formula,
+                string text => FormulaValue.String(text),
+                _ => FormulaValue.FromObject(_value)
+            };
+        }
+        set => _value = value;
+    }
     public double FontSize { get; set; } = CellDefaults.FontSize;
     public bool IsBold { get; set; }
     public bool IsItalic { get; set; }

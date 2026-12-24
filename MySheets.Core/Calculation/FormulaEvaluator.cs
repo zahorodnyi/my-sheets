@@ -1,212 +1,233 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using MySheets.Core.Common;
+using static MySheets.Core.Calculation.FormulaValue;
 
 namespace MySheets.Core.Calculation;
 
-public partial class FormulaEvaluator {
-    private enum Kind {
-        Number, Reference, Range, BeginArguments, Function, Open, Close, Comma,
-        Add, Subtract, Multiply, Divide, Negate
-    }
-
-    private readonly record struct Token(Kind Kind, string Text, double Number = 0) {
-        public int Precedence => Kind switch {
-            Kind.Negate => 3,
-            Kind.Multiply or Kind.Divide => 2,
-            Kind.Add or Kind.Subtract => 1,
-            _ => 0
-        };
-    }
-
-    // A null variable value marks a cell without a number: ranges skip it, single references read it as zero.
+public class FormulaEvaluator {
     public object Evaluate(string expression, Func<string, object?> getVariableValue) {
         if (string.IsNullOrEmpty(expression)) return string.Empty;
-        try {
-            return EvaluateRpn(ShuntingYard(Tokenize(expression)), getVariableValue);
+        var root = FormulaParser.Parse(expression);
+        if (root == null) return Error.Result;
+
+        FormulaValue Resolve(int row, int col) {
+            string name = FormattableString.Invariant($"{CellReferenceUtility.GetColumnName(col)}{row + 1}");
+            try {
+                return FromObject(getVariableValue(name));
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException or ArithmeticException or InvalidCastException) {
+                return Error;
+            }
         }
-        catch (Exception ex) when (ex is FormatException or ArgumentException or ArithmeticException or InvalidCastException) {
-            return "#ERROR!";
-        }
+        return Evaluate(root, Resolve).Result;
     }
 
-    internal bool IsValid(string expression) {
-        try {
-            ShuntingYard(Tokenize(expression));
-            return true;
-        }
-        catch (Exception ex) when (ex is FormatException or ArgumentException) {
-            return false;
-        }
+    internal bool IsValid(string expression) => FormulaParser.Parse(expression) != null;
+
+    internal static FormulaValue Evaluate(Expression root, Func<int, int, FormulaValue> resolve) {
+        var result = new Evaluation(resolve).Evaluate(root);
+        // Keep blanks distinct within expressions, but publish the same zero that the cell displays.
+        return result.Kind == ValueKind.Blank ? Numeric(0) : result;
     }
 
-    // The final alternative captures unexpected characters so none are silently skipped.
-    [GeneratedRegex(@"\$?[A-Za-z]+\$?[0-9]+:\$?[A-Za-z]+\$?[0-9]+|\$?[A-Za-z]+(?:\$?[0-9]+)?|[0-9.]+|\S")]
-    private static partial Regex TokenRegex();
-
-    private static IEnumerable<Token> Tokenize(string expression) {
-        int start = expression.StartsWith('=') ? 1 : 0;
-        foreach (Match match in TokenRegex().Matches(expression, start)) {
-            string text = match.Value.ToUpperInvariant();
-            if (double.TryParse(text, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number)) {
-                yield return new Token(Kind.Number, text, number);
-                continue;
-            }
-
-            var kind = text switch {
-                "+" => Kind.Add,
-                "-" => Kind.Subtract,
-                "*" => Kind.Multiply,
-                "/" => Kind.Divide,
-                "(" => Kind.Open,
-                ")" => Kind.Close,
-                "," => Kind.Comma,
-                "SUM" or "AVERAGE" or "MAX" or "MIN" or "MEDIAN" => Kind.Function,
-                _ when text.Contains(':') => Kind.Range,
-                _ when text[0] == '$' || char.IsAsciiLetter(text[0]) => Kind.Reference,
-                _ => throw new FormatException("Unknown token.")
-            };
-            if (kind is Kind.Reference or Kind.Range) {
-                foreach (var reference in text.Split(':')) CellReferenceUtility.ParseReference(reference);
-            }
-            // Resolvers receive plain "A1" names, the same form that range expansion produces.
-            if (kind == Kind.Reference) text = text.Replace("$", "");
-            yield return new Token(kind, text);
-        }
-    }
-
-    private static List<Token> ShuntingYard(IEnumerable<Token> tokens) {
-        var output = new List<Token>();
-        var operators = new Stack<Token>();
-        bool needsOperand = true;
-        bool needsOpen = false;
-
-        void Flush(int precedence) {
-            while (operators.TryPeek(out var top) && top.Precedence >= precedence) {
-                output.Add(operators.Pop());
-            }
-        }
-
-        foreach (var token in tokens) {
-            if (needsOpen && token.Kind != Kind.Open) throw new FormatException("Expected function arguments.");
-            if (needsOperand) {
-                switch (token.Kind) {
-                    case Kind.Add:
-                        continue;
-                    case Kind.Subtract:
-                        operators.Push(token with { Kind = Kind.Negate });
-                        continue;
-                    case Kind.Function:
-                        output.Add(token with { Kind = Kind.BeginArguments });
-                        operators.Push(token);
-                        needsOpen = true;
-                        continue;
-                    case Kind.Open:
-                        if (!needsOpen) operators.Push(token);
-                        needsOpen = false;
-                        continue;
-                    case Kind.Range:
-                        if (!operators.TryPeek(out var parent) || parent.Kind != Kind.Function) {
-                            throw new FormatException("Expected a function for this range.");
-                        }
-                        break;
-                    case Kind.Reference:
-                    case Kind.Number:
-                        break;
-                    default:
-                        throw new FormatException("Expected an operand.");
-                }
-                output.Add(token);
-                needsOperand = false;
-            }
-            else if (token.Kind is Kind.Comma or Kind.Close) {
-                Flush(1);
-                if (!operators.TryPop(out var opening)) throw new FormatException("Missing opening parenthesis.");
-                if (token.Kind == Kind.Comma) {
-                    if (opening.Kind != Kind.Function) throw new FormatException("Unexpected comma.");
-                    operators.Push(opening);
-                    needsOperand = true;
-                }
-                else if (opening.Kind == Kind.Function) {
-                    output.Add(opening);
-                }
-            }
-            else {
-                if (token.Precedence == 0 || output[^1].Kind == Kind.Range) throw new FormatException("Invalid operator.");
-                Flush(token.Precedence);
-                operators.Push(token);
-                needsOperand = true;
-            }
-        }
-
-        Flush(1);
-        if (needsOperand || operators.Count != 0) throw new FormatException("Incomplete expression.");
-        return output;
-    }
-
-    private static object EvaluateRpn(List<Token> tokens, Func<string, object?> resolve) {
-        var stack = new Stack<double>();
-        var argumentStarts = new Stack<int>();
-        foreach (var token in tokens) {
-            switch (token.Kind) {
-                case Kind.Number:
-                    stack.Push(token.Number);
-                    break;
-                case Kind.Reference:
-                    var value = resolve(token.Text);
-                    if (value is "#CYCLE!" or "#ERROR!") return value;
-                    stack.Push(Convert.ToDouble(value, CultureInfo.InvariantCulture));
-                    break;
-                case Kind.Range:
-                    foreach (var (row, col) in CellReferenceUtility.ParseRange(token.Text)) {
-                        var item = resolve(FormattableString.Invariant($"{CellReferenceUtility.GetColumnName(col)}{row + 1}"));
-                        if (item is "#CYCLE!" or "#ERROR!") return item;
-                        if (item is null) continue;
-                        stack.Push(Convert.ToDouble(item, CultureInfo.InvariantCulture));
-                    }
-                    break;
-                case Kind.BeginArguments:
-                    argumentStarts.Push(stack.Count);
-                    break;
-                case Kind.Function:
-                    var args = new double[stack.Count - argumentStarts.Pop()];
-                    for (int i = args.Length - 1; i >= 0; i--) args[i] = stack.Pop();
-                    stack.Push(Aggregate(token.Text, args));
-                    break;
-                case Kind.Negate:
-                    stack.Push(-stack.Pop());
-                    break;
+    private sealed class Evaluation(Func<int, int, FormulaValue> resolve) {
+        public FormulaValue Evaluate(Expression expression) {
+            switch (expression) {
+                case Literal literal:
+                    return literal.Value;
+                case Reference reference:
+                    return resolve(reference.Position.Row, reference.Position.Col);
+                case Unary unary:
+                    var value = Evaluate(unary.Operand).AsNumber(unary.Operand is Reference);
+                    return value.IsError || unary.Operator == "+" ? value : Numeric(-value.Number);
+                case Binary binary:
+                    return EvaluateBinary(binary);
+                case Call call:
+                    return call.Name switch {
+                        "IF" or "IFERROR" or "NOT" => Conditional(call),
+                        "AND" or "OR" => LogicalAggregate(call),
+                        "COUNT" or "COUNTA" => Count(call),
+                        "COUNTIF" or "SUMIF" => ConditionalAggregate(call),
+                        "ROUND" or "ABS" or "SQRT" or "MOD" => MathFunction(call),
+                        _ => Aggregate(call)
+                    };
                 default:
-                    double right = stack.Pop();
-                    double left = stack.Pop();
-                    stack.Push(token.Kind switch {
-                        Kind.Add => left + right,
-                        Kind.Subtract => left - right,
-                        Kind.Multiply => left * right,
-                        Kind.Divide when right != 0 => left / right,
-                        _ => throw new FormatException("Invalid arithmetic.")
-                    });
-                    break;
+                    return Error;
             }
         }
-        return stack.Pop();
-    }
 
-    private static double Aggregate(string function, double[] values) {
-        if (values.Length == 0 && function != "SUM") {
-            throw new ArithmeticException("No numeric values to aggregate.");
+        private FormulaValue EvaluateBinary(Binary binary) {
+            // Long left-associative chains need not consume the call stack.
+            var pending = new Stack<Binary>();
+            Expression first = binary;
+            while (first is Binary next) {
+                pending.Push(next);
+                first = next.Left;
+            }
+            var left = Evaluate(first);
+            while (pending.TryPop(out var operation)) {
+                if (left.IsError) return left;
+                var right = Evaluate(operation.Right);
+                if (right.IsError) return right;
+                left = Apply(operation, left, right);
+            }
+            return left;
         }
-        if (function == "MEDIAN") {
-            Array.Sort(values);
-            int mid = values.Length / 2;
-            return values.Length % 2 == 0 ? (values[mid - 1] + values[mid]) / 2 : values[mid];
+
+        private static FormulaValue Apply(Binary binary, FormulaValue left, FormulaValue right) {
+            string op = binary.Operator;
+            if (op == "&") return String(left.AsText() + right.AsText());
+            if (op is "=" or "<>" or "<" or ">" or "<=" or ">=") return Logical(left.Compare(op, right));
+
+            left = left.AsNumber(binary.Left is Reference);
+            right = right.AsNumber(binary.Right is Reference);
+            if (left.IsError || right.IsError) return Error;
+            double a = left.Number, b = right.Number;
+            return op switch {
+                "+" => Numeric(a + b),
+                "-" => Numeric(a - b),
+                "*" => Numeric(a * b),
+                "/" when b != 0 => Numeric(a / b),
+                "^" => Numeric(Math.Pow(a, b)),
+                _ => Error
+            };
         }
-        return function switch {
-            "SUM" => values.Sum(),
-            "AVERAGE" => values.Average(),
-            "MIN" => values.Min(),
-            "MAX" => values.Max(),
-            _ => throw new FormatException("Unknown function.")
-        };
+
+        private FormulaValue Conditional(Call call) {
+            var args = call.Arguments;
+            var first = Evaluate(args[0]);
+            if (call.Name == "IFERROR") return first.Kind == ValueKind.Error ? Evaluate(args[1]) : first;
+            if (first.IsError) return first;
+            if (first.Kind == ValueKind.Text) return Error;
+            if (call.Name == "NOT") return Logical(!first.IsTrue);
+            if (first.IsTrue) return Evaluate(args[1]);
+            return args.Length == 3 ? Evaluate(args[2]) : Logical(false);
+        }
+
+        private FormulaValue LogicalAggregate(Call call) {
+            bool and = call.Name == "AND";
+            bool result = and;
+            bool found = false;
+            foreach (var (value, source) in Values(call)) {
+                if (value.IsError) return value;
+                if (value.Kind == ValueKind.Blank) continue;
+                if (value.Kind == ValueKind.Text) {
+                    if (source is Area or Reference) continue;
+                    return Error;
+                }
+                // Even a decisive result must not hide an error in a later argument.
+                found = true;
+                result = and ? result && value.IsTrue : result || value.IsTrue;
+            }
+            return found ? Logical(result) : Error;
+        }
+
+        private FormulaValue MathFunction(Call call) {
+            var args = call.Arguments;
+            var first = Evaluate(args[0]).AsNumber(false);
+            if (first.IsError) return first;
+            double number = first.Number;
+            if (call.Name == "ABS") return Numeric(Math.Abs(number));
+            if (call.Name == "SQRT") return Numeric(Math.Sqrt(number));
+
+            var second = Evaluate(args[1]).AsNumber(false);
+            if (second.IsError) return second;
+            if (call.Name == "MOD") {
+                double divisor = second.Number;
+                return divisor == 0 ? Error : Numeric(number - divisor * Math.Floor(number / divisor));
+            }
+            return Round(number, Math.Truncate(second.Number));
+        }
+
+        private static FormulaValue Round(double number, double digits) {
+            if (digits is >= 0 and <= 15) {
+                return Numeric(Math.Round(number, (int)digits, MidpointRounding.AwayFromZero));
+            }
+            if (digits < -308) return Numeric(0);
+            if (digits < 0) {
+                double scale = Math.Pow(10, -digits);
+                return Numeric(Math.Round(number / scale, MidpointRounding.AwayFromZero) * scale);
+            }
+            // Math.Round only accepts 0..15 digits, but tiny values can still have
+            // significant digits beyond that. Split the scale to avoid overflowing it.
+            if (digits > 323) return Numeric(number);
+            double factor = Math.Pow(10, Math.Min(digits, 308));
+            double extra = Math.Pow(10, Math.Max(digits - 308, 0));
+            double scaled = number * factor * extra;
+            if (Math.Abs(scaled) >= 1e16) return Numeric(number);
+            return Numeric(Math.Round(scaled, MidpointRounding.AwayFromZero) / extra / factor);
+        }
+
+        private IEnumerable<(FormulaValue Value, Expression Source)> Values(Call call) {
+            foreach (var argument in call.Arguments) {
+                if (argument is Area area) {
+                    foreach (var (row, col) in area.Range.Cells()) yield return (resolve(row, col), area);
+                }
+                else {
+                    yield return (Evaluate(argument), argument);
+                }
+            }
+        }
+
+        private FormulaValue Aggregate(Call call) {
+            var numbers = new List<double>();
+            foreach (var (value, source) in Values(call)) {
+                if (value.IsError) return value;
+                if (source is Area && value.Kind != ValueKind.Number) continue;
+                var numeric = value.AsNumber(source is Reference);
+                if (numeric.IsError) return numeric;
+                numbers.Add(numeric.Number);
+            }
+            if (numbers.Count == 0 && call.Name != "SUM") return Error;
+            if (call.Name == "MEDIAN") {
+                numbers.Sort();
+                int mid = numbers.Count / 2;
+                return Numeric(numbers.Count % 2 == 0 ? (numbers[mid - 1] + numbers[mid]) / 2 : numbers[mid]);
+            }
+            return call.Name switch {
+                "SUM" => Numeric(numbers.Sum()),
+                "AVERAGE" => Numeric(numbers.Average()),
+                "MIN" => Numeric(numbers.Min()),
+                "MAX" => Numeric(numbers.Max()),
+                _ => Error
+            };
+        }
+
+        private FormulaValue Count(Call call) {
+            double count = 0;
+            foreach (var (value, source) in Values(call)) {
+                bool direct = source is not (Area or Reference);
+                if (call.Name == "COUNT") {
+                    if (value.Kind == ValueKind.Number || (direct && !value.AsNumber(false).IsError)) count++;
+                }
+                else if (value.Kind != ValueKind.Blank || direct) {
+                    count++;
+                }
+            }
+            return Numeric(count);
+        }
+
+        private FormulaValue ConditionalAggregate(Call call) {
+            var args = call.Arguments;
+            var range = ((Area)args[0]).Range;
+            var criteria = Evaluate(args[1]);
+            if (criteria.IsError) return criteria;
+            var condition = Criterion.Parse(criteria);
+            var sumRange = args.Length == 3 ? ((Area)args[2]).Range : range;
+            double total = 0;
+            foreach (var (row, col) in range.Cells()) {
+                var value = resolve(row, col);
+                if (!condition.Matches(value)) continue;
+                if (call.Name == "COUNTIF") {
+                    total++;
+                    continue;
+                }
+                if (args.Length == 3) {
+                    value = resolve(sumRange.Top + (row - range.Top), sumRange.Left + (col - range.Left));
+                }
+                if (value.IsError) return value;
+                if (value.Kind == ValueKind.Number) total += value.Number;
+            }
+            return Numeric(total);
+        }
     }
 }

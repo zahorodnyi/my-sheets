@@ -261,6 +261,35 @@ public sealed class FormulaBarEditingTests : IDisposable {
     }
 
     [AvaloniaFact]
+    public void FunctionsMenuOffersEverySupportedFunction() {
+        var flyout = Assert.IsType<MenuFlyout>(FunctionsButton.Flyout);
+        string[] expected = [
+            "SUM", "AVERAGE", "MEDIAN", "MAX", "MIN",
+            "IF", "IFERROR", "AND", "OR", "NOT",
+            "COUNT", "COUNTA", "COUNTIF", "SUMIF",
+            "ROUND", "ABS", "SQRT", "MOD"
+        ];
+        var items = flyout.Items.OfType<MenuItem>().ToArray();
+        Assert.Equal(expected, items.Select(item => item.Header));
+        Assert.Equal(expected, items.Select(item => item.Tag));
+    }
+
+    [AvaloniaTheory]
+    [InlineData("IF", "1,TRUE,FALSE", "TRUE")]
+    [InlineData("NOT", "TRUE", "FALSE")]
+    [InlineData("COUNTIF", "B1:B2,1", 0.0)]
+    [InlineData("MOD", "-7,3", 2.0)]
+    public void MenuFunctionStartsAnEditAndDisplaysTheResult(string name, string arguments, object expected) {
+        InsertFunction(name);
+        Assert.Equal($"={name}()", FormulaBar.Text);
+        Assert.Equal(name.Length + 2, FloatingEditor.CaretIndex);
+        Type(arguments);
+        Press(PhysicalKey.Enter);
+        Assert.Equal($"={name}({arguments})", A1.Expression);
+        Assert.Equal(expected, A1.Value);
+    }
+
+    [AvaloniaFact]
     public void InsertedFunctionIsCancelledOrCommittedAsOneEdit() {
         Commit("5");
         InsertSum();
@@ -387,12 +416,15 @@ public sealed class FormulaBarEditingTests : IDisposable {
         Settle();
     }
 
-    private void InsertSum() {
+    private void InsertSum() => InsertFunction(null);
+
+    private void InsertFunction(string? name) {
         var button = FunctionsButton;
         button.Focus();
         button.Flyout!.ShowAt(button);
         Settle();
-        var item = ((MenuFlyout)button.Flyout).Items.OfType<MenuItem>().First();
+        var items = ((MenuFlyout)button.Flyout).Items.OfType<MenuItem>();
+        var item = name == null ? items.First() : items.Single(item => Equals(item.Tag, name));
         item.Focus();
         Press(PhysicalKey.Enter);
         Assert.False(button.Flyout.IsOpen);

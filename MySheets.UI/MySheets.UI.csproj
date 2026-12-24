@@ -26,6 +26,7 @@
     </ItemGroup>
 
     <ItemGroup>
+      <InternalsVisibleTo Include="MySheets.Tests" />
       <ProjectReference Include="..\MySheets.Core\MySheets.Core.csproj" />
     </ItemGroup>
 </Project>

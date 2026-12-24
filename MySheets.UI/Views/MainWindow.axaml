@@ -371,6 +371,22 @@
                                 <MenuItem Header="MEDIAN" Tag="MEDIAN" Click="OnInsertFunctionClick"/>
                                 <MenuItem Header="MAX" Tag="MAX" Click="OnInsertFunctionClick"/>
                                 <MenuItem Header="MIN" Tag="MIN" Click="OnInsertFunctionClick"/>
+                                <Separator/>
+                                <MenuItem Header="IF" Tag="IF" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="IFERROR" Tag="IFERROR" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="AND" Tag="AND" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="OR" Tag="OR" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="NOT" Tag="NOT" Click="OnInsertFunctionClick"/>
+                                <Separator/>
+                                <MenuItem Header="COUNT" Tag="COUNT" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="COUNTA" Tag="COUNTA" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="COUNTIF" Tag="COUNTIF" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="SUMIF" Tag="SUMIF" Click="OnInsertFunctionClick"/>
+                                <Separator/>
+                                <MenuItem Header="ROUND" Tag="ROUND" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="ABS" Tag="ABS" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="SQRT" Tag="SQRT" Click="OnInsertFunctionClick"/>
+                                <MenuItem Header="MOD" Tag="MOD" Click="OnInsertFunctionClick"/>
                             </MenuFlyout>
                         </Button.Flyout>
                          <TextBlock Text="∑" FontWeight="Normal" FontSize="18" Foreground="#444444"/>

@@ -196,6 +196,27 @@ public class FileServiceTests {
     });
 
     [Fact]
+    public void XlsxRoundTripPreservesTypedFormulasAndRecalculation() => WithTempXlsx(path => {
+        var worksheet = new Worksheet();
+        string[] expressions = ["1", "=IF(A1>0,\"yes\",\"no\")", "=A1=1", "=IF(C1,A1+1,0)"];
+        for (int col = 0; col < expressions.Length; col++) worksheet.SetCell(0, col, expressions[col]);
+        Save(path, worksheet, null);
+
+        var loaded = LoadWorksheet(path, out _);
+        for (int col = 0; col < expressions.Length; col++) {
+            Assert.Equal(expressions[col], loaded.GetCell(0, col).Expression);
+        }
+        Assert.Equal("yes", loaded.GetCell(0, 1).Value);
+        Assert.Equal(true, loaded.GetCell(0, 2).Value);
+        Assert.Equal(2.0, loaded.GetCell(0, 3).Value);
+
+        loaded.SetCell(0, 0, "0");
+        Assert.Equal("no", loaded.GetCell(0, 1).Value);
+        Assert.Equal(false, loaded.GetCell(0, 2).Value);
+        Assert.Equal(0.0, loaded.GetCell(0, 3).Value);
+    });
+
+    [Fact]
     public void XlsxRoundTripKeepsTypedValuesAndNumberFormats() => WithTempXlsx(path => {
         var date = new DateTime(2024, 1, 15);
         var dateTime = new DateTime(2024, 1, 15, 10, 20, 30, 456);

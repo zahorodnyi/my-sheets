@@ -73,7 +73,7 @@ public class CellViewModel : ObservableObject
         }
     }
 
-    public object? Value => _model.Value;
+    public object? Value => _model.Value is bool flag ? (flag ? "TRUE" : "FALSE") : _model.Value;
 
     public bool IsBold
     {

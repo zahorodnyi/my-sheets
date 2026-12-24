@@ -5,6 +5,15 @@ namespace MySheets.Tests;
 
 public class CellReferenceUtilityTests {
     [Theory]
+    [InlineData("=IF(A1>0, \"A1\", \"B1:B5\")", "=IF(B2>0, \"A1\", \"B1:B5\")")]
+    [InlineData("=\"say \"\"C3\"\" $D4\"&A1", "=\"say \"\"C3\"\" $D4\"&B2")]
+    [InlineData("=A1&\"unfinished B1", "=B2&\"unfinished B1")]
+    public void OnlyUnquotedReferencesAreExtractedAndShifted(string formula, string shifted) {
+        Assert.Equal([(0, 0)], CellReferenceUtility.ExtractReferences(formula));
+        Assert.Equal(shifted, CellReferenceUtility.ShiftFormulaReferences(formula, 1, 1));
+    }
+
+    [Theory]
     [InlineData(null, 1, 2, "")]
     [InlineData("", 1, 2, "")]
     [InlineData("A1:B2", 1, 2, "A1:B2")]
