@@ -9,6 +9,8 @@ public class CellReferenceUtilityTests {
     [InlineData("", 1, 2, "")]
     [InlineData("A1:B2", 1, 2, "A1:B2")]
     [InlineData("=a1+$B2", 0, 0, "=a1+$B2")]
+    [InlineData("=LOG10(A1)", 1, 1, "=LOG10(B2)")]
+    [InlineData("=LOG10 (A1)+LOG10", 1, 0, "=LOG10 (A2)+LOG11")]
     [InlineData("=Z9+$A$1+$A1+A$1", 2, 1, "=AA11+$A$1+$A3+B$1")]
     [InlineData("=SUM($A$1:B5,A$1:$B5)+AVERAGE(A1:B2)", 2, 1, "=SUM($A$1:C7,B$1:$B7)+AVERAGE(B3:C4)")]
     [InlineData("=MAX(MIN(C3,12.5),MEDIAN(B2:D4))+1E2", -1, -1, "=MAX(MIN(B2,12.5),MEDIAN(A1:C3))+1E2")]

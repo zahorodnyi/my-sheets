@@ -10,7 +10,8 @@ public static partial class CellReferenceUtility {
     private static partial Regex StandaloneReferenceRegex();
 
     // Unlike dependency extraction, shifting also visits both endpoints of a range.
-    [GeneratedRegex(@"(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$])")]
+    // A name like LOG10 followed by an opening parenthesis is a function call.
+    [GeneratedRegex(@"(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$]|\s*\()")]
     private static partial Regex FormulaReferenceRegex();
 
     public static string ShiftFormulaReferences(string? formula, int rowDelta, int colDelta) {
