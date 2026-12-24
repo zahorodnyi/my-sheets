@@ -264,11 +264,19 @@ public partial class MainWindowViewModel : ObservableObject
             colWidths[i] = ActiveSheet.ColumnHeaders[i].Width;
         }
 
-        _fileService.Save(path, ActiveSheet.Worksheet.Cells, rowHeights, colWidths);
+        // The worksheet name only identifies a sheet within the file it was loaded from.
+        var worksheetName = IsSameFile(path, ActiveSheet.FilePath) ? ActiveSheet.WorksheetName : null;
+        ActiveSheet.WorksheetName = _fileService.Save(path, ActiveSheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
 
         ActiveSheet.FilePath = path;
         ActiveSheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
     }
+
+    private static bool IsSameFile(string path, string? other) =>
+        other != null && string.Equals(
+            System.IO.Path.GetFullPath(path),
+            System.IO.Path.GetFullPath(other),
+            OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     public void LoadData(string path)
     {
@@ -318,6 +326,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         newSheet.FilePath = path;
+        newSheet.WorksheetName = sheetDto.SheetName;
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
     }

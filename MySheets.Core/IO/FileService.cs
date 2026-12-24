@@ -20,6 +20,8 @@ public record CellDto(
 );
 
 public class SheetDto {
+    /// <summary>Name of the worksheet an .xlsx file was loaded from; null for JSON files.</summary>
+    public string? SheetName { get; set; }
     public List<CellDto> Cells { get; set; } = new();
     public Dictionary<int, double> RowHeights { get; set; } = new();
     public Dictionary<int, double> ColumnWidths { get; set; } = new();
@@ -28,6 +30,8 @@ public class SheetDto {
 public class FileService {
     private const double PxToPoints = 0.75;
     private const double PxToCharWidth = 1.0 / 7.0;
+    private const string DefaultSheetName = "Sheet1";
+    private const XLCellsUsedOptions ReadOptions = XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats;
 
     private static readonly JsonSerializerOptions JsonOptions = new() {
         WriteIndented = true,
@@ -42,9 +46,14 @@ public class FileService {
         cell.BorderThickness != CellDefaults.BorderThickness ||
         cell.TextAlignment != CellDefaults.TextAlignment;
 
-    public void Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
+    /// <summary>Saves the sheet and returns the name of the worksheet written, or null for JSON files.</summary>
+    /// <param name="sheetName">
+    /// Worksheet of the existing workbook the cells were loaded from, to update in place.
+    /// When null or blank, the first worksheet is replaced, since that is the one <see cref="Load"/> reads.
+    /// </param>
+    public string? Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName = null) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
-            SaveAsXlsx(path, cells, rowHeights, colWidths);
+            return SaveAsXlsx(path, cells, rowHeights, colWidths, sheetName);
         }
         else {
             var cellDtos = cells
@@ -70,23 +79,15 @@ public class FileService {
 
             var json = JsonSerializer.Serialize(sheetData, JsonOptions);
             File.WriteAllText(path, json);
+            return null;
         }
     }
 
-    private static void SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths) {
+    private static string SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName) {
         using var workbook = File.Exists(path) && new FileInfo(path).Length > 0
             ? new XLWorkbook(path)
             : new XLWorkbook();
-        var worksheetName = "Sheet1";
-        IXLWorksheet worksheet;
-
-        if (workbook.Worksheets.TryGetWorksheet(worksheetName, out var existingSheet)) {
-            worksheet = existingSheet;
-            worksheet.Clear();
-        }
-        else {
-            worksheet = workbook.Worksheets.Add(worksheetName);
-        }
+        var worksheet = PrepareWorksheet(workbook, sheetName, out var numberFormats);
 
         foreach (var kvp in rowHeights) {
             worksheet.Row(kvp.Key + 1).Height = kvp.Value * PxToPoints;
@@ -96,18 +97,14 @@ public class FileService {
             worksheet.Column(kvp.Key + 1).Width = kvp.Value * PxToCharWidth;
         }
 
+        var fontName = worksheet.Style.Font.FontName;
         foreach (var cell in cells.Where(ShouldSave)) {
             var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
-
-            if (cell.Type == CellType.Formula) {
-                xlCell.FormulaA1 = cell.Expression[1..];
-            }
-            else if (cell.Type == CellType.Number && cell.Value is double number && double.IsFinite(number)) {
-                xlCell.Value = number;
-            }
-            else {
-                xlCell.Value = cell.Expression;
-            }
+            // Sheet, row and column styles survive clearing; cells must not inherit them.
+            // The font name is kept because MySheets does not model it.
+            xlCell.Style = XLWorkbook.DefaultStyle;
+            xlCell.Style.Font.FontName = fontName;
+            WriteContent(xlCell, cell);
 
             if (cell.IsBold) xlCell.Style.Font.Bold = true;
             if (cell.IsItalic) xlCell.Style.Font.Italic = true;
@@ -138,7 +135,80 @@ public class FileService {
             }
         }
 
+        foreach (var format in numberFormats) {
+            format.Restore(worksheet);
+        }
+
         workbook.SaveAs(path);
+        return worksheet.Name;
+    }
+
+    private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string? sheetName, out List<SavedNumberFormat> numberFormats) {
+        numberFormats = [];
+        if (string.IsNullOrWhiteSpace(sheetName)) sheetName = null;
+        if (workbook.Worksheets.Count == 0) return workbook.Worksheets.Add(sheetName ?? DefaultSheetName);
+
+        if (sheetName == null) {
+            var first = workbook.Worksheet(1);
+            first.Clear();
+            return first;
+        }
+        if (!workbook.Worksheets.TryGetWorksheet(sheetName, out var worksheet)) {
+            // Renamed or deleted since it was loaded: add it back rather than overwrite another sheet.
+            return workbook.Worksheets.Add(sheetName, 1);
+        }
+
+        // MySheets does not model number formats, comments, merges or validation, so keep them.
+        numberFormats = worksheet.CellsUsed(ReadOptions)
+            .Where(cell => cell.Style.NumberFormat.NumberFormatId != 0)
+            .Select(SavedNumberFormat.From)
+            .ToList();
+        worksheet.Clear(XLClearOptions.Contents | XLClearOptions.NormalFormats);
+        return worksheet;
+    }
+
+    private static void WriteContent(IXLCell xlCell, Cell cell) {
+        if (cell.Expression.Length == 0) return;
+        // Excel only keeps content in the top-left cell of a merged range.
+        if (xlCell.MergedRange() is { } merged && !merged.FirstCell().Address.Equals(xlCell.Address)) merged.Unmerge();
+
+        if (cell.Type == CellType.Formula) {
+            xlCell.FormulaA1 = cell.Expression[1..];
+        }
+        else if (cell.Type == CellType.Number && cell.Value is double number && double.IsFinite(number)) {
+            xlCell.Value = number;
+        }
+        else if (cell.Type == CellType.Boolean && CellLiteral.TryParse(cell.Expression, out bool boolean)) {
+            xlCell.Value = boolean;
+        }
+        else if (cell.Type == CellType.Date && CellLiteral.TryParse(cell.Expression, out DateTime date)) {
+            xlCell.Value = date;
+        }
+        else if (cell.Type == CellType.Time && CellLiteral.TryParse(cell.Expression, out TimeSpan time)) {
+            xlCell.Value = time;
+        }
+        else {
+            // ClosedXML turns a leading apostrophe into Excel's quote-prefix style, like typing it in Excel.
+            xlCell.Value = cell.Expression;
+        }
+    }
+
+    private readonly record struct SavedNumberFormat(int Row, int Col, bool HasFormula, XLDataType DataType, int Id, string Format) {
+        public static SavedNumberFormat From(IXLCell cell) => new(
+            cell.Address.RowNumber, cell.Address.ColumnNumber, cell.HasFormula, cell.DataType,
+            cell.Style.NumberFormat.NumberFormatId, cell.Style.NumberFormat.Format);
+
+        // A format is only valid for the kind of value it was chosen for: a number in a date format becomes a date.
+        public void Restore(IXLWorksheet worksheet) {
+            var cell = worksheet.Cell(Row, Col);
+            if (cell.HasFormula != HasFormula || (!HasFormula && cell.DataType != DataType)) return;
+            if (Id > 0) {
+                cell.Style.NumberFormat.NumberFormatId = Id;
+            }
+            else {
+                cell.Style.NumberFormat.Format = Format;
+            }
+        }
     }
 
     private static XLBorderStyleValues BorderStyle(string thickness) =>
@@ -175,6 +245,7 @@ public class FileService {
         var result = new SheetDto();
         using var workbook = new XLWorkbook(path);
         var worksheet = workbook.Worksheet(1);
+        result.SheetName = worksheet.Name;
 
         foreach (var row in worksheet.Rows()) {
             result.RowHeights[row.RowNumber() - 1] = row.Height / PxToPoints;
@@ -183,11 +254,7 @@ public class FileService {
             result.ColumnWidths[col.ColumnNumber() - 1] = col.Width / PxToCharWidth;
         }
 
-        foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats)) {
-            string expression = cell.HasFormula
-                ? "=" + cell.FormulaA1
-                : cell.Value.ToString(CultureInfo.InvariantCulture);
-
+        foreach (var cell in worksheet.CellsUsed(ReadOptions)) {
             var style = cell.Style;
             var border = style.Border;
             string thickness = string.Join(",", Side(border.LeftBorder), Side(border.TopBorder),
@@ -196,7 +263,7 @@ public class FileService {
             result.Cells.Add(new CellDto(
                 cell.Address.RowNumber - 1,
                 cell.Address.ColumnNumber - 1,
-                expression,
+                ReadExpression(cell),
                 style.Font.FontSize,
                 style.Font.Bold,
                 style.Font.Italic,
@@ -212,6 +279,24 @@ public class FileService {
         }
         return result;
     }
+
+    private static string ReadExpression(IXLCell cell) {
+        if (cell.HasFormula) return "=" + cell.FormulaA1;
+
+        var value = cell.Value;
+        return value.Type switch {
+            XLDataType.Text => Cell.ToTextExpression(value.GetText()),
+            XLDataType.Boolean => CellLiteral.Format(value.GetBoolean()),
+            XLDataType.DateTime when IsExcelDate(value) => CellLiteral.Format(value.GetDateTime()),
+            XLDataType.TimeSpan when IsExcelDate(value) => CellLiteral.Format(value.GetTimeSpan()),
+            XLDataType.Number or XLDataType.DateTime or XLDataType.TimeSpan =>
+                value.GetUnifiedNumber().ToString(CultureInfo.InvariantCulture),
+            _ => value.ToString(CultureInfo.InvariantCulture)
+        };
+    }
+
+    // Excel cannot display serial numbers outside this range as a date or time.
+    private static bool IsExcelDate(XLCellValue value) => value.GetUnifiedNumber() is >= 0 and < CellLiteral.MaxDateSerial;
 
     private static string Side(XLBorderStyleValues border) => border == XLBorderStyleValues.None ? "0" : "1";
 

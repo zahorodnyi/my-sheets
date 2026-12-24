@@ -5,10 +5,16 @@ namespace MySheets.Core.Domain;
 public enum CellType {
     Text,
     Number,
-    Formula
+    Formula,
+    Boolean,
+    Date,
+    Time
 }
 
 public class Cell {
+    // A leading apostrophe marks the rest of the expression as literal text, as in Excel.
+    private const char TextPrefix = '\'';
+
     public int Row { get; }
     public int Col { get; }
 
@@ -40,17 +46,30 @@ public class Cell {
         DetermineType();
     }
 
+    /// <summary>Returns the expression that stores <paramref name="text"/> as literal text.</summary>
+    public static string ToTextExpression(string text) =>
+        text.StartsWith(TextPrefix) || InferType(text, out _) != CellType.Text ? TextPrefix + text : text;
+
     private void DetermineType() {
-        if (Expression.StartsWith('=')) {
-            Type = CellType.Formula;
+        Type = InferType(Expression, out var value);
+        // A formula keeps its previous value until the worksheet evaluates it.
+        if (Type != CellType.Formula) Value = value;
+    }
+
+    private static CellType InferType(string expression, out object value) {
+        value = expression;
+        if (expression.StartsWith('=')) return CellType.Formula;
+        if (expression.StartsWith(TextPrefix)) {
+            value = expression[1..];
+            return CellType.Text;
         }
-        else if (double.TryParse(Expression, NumberStyles.Any, CultureInfo.InvariantCulture, out double numberResult)) {
-            Type = CellType.Number;
-            Value = numberResult;
+        if (double.TryParse(expression, NumberStyles.Any, CultureInfo.InvariantCulture, out double number)) {
+            value = number;
+            return CellType.Number;
         }
-        else {
-            Type = CellType.Text;
-            Value = Expression;
-        }
+        if (CellLiteral.TryParse(expression, out bool _)) return CellType.Boolean;
+        if (CellLiteral.TryParse(expression, out DateTime _)) return CellType.Date;
+        if (CellLiteral.TryParse(expression, out TimeSpan _)) return CellType.Time;
+        return CellType.Text;
     }
 }

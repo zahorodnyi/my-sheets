@@ -50,4 +50,275 @@ public class FileServiceTests {
             File.Delete(path);
         }
     }
+
+    [Fact]
+    public void SavingUpdatesLoadedWorksheetInPlace() => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var budget = workbook.AddWorksheet("Budget");
+            budget.Cell("A1").Value = "Rent";
+            budget.Cell("B1").Value = 100;
+            budget.Cell("A1").CreateComment().AddText("note");
+            budget.Range("D1:E1").Merge();
+        });
+
+        var worksheet = LoadWorksheet(path, out var sheet);
+        Assert.Equal("Budget", sheet.SheetName);
+        worksheet.SetCell(0, 1, "250");
+        Assert.Equal("Budget", Save(path, worksheet, sheet.SheetName));
+
+        using var saved = new XLWorkbook(path);
+        var updated = Assert.Single(saved.Worksheets);
+        Assert.Equal("Budget", updated.Name);
+        Assert.Equal(250, updated.Cell("B1").Value.GetNumber());
+        Assert.Equal("Rent", updated.Cell("A1").Value.GetText());
+        Assert.True(updated.Cell("A1").HasComment);
+        Assert.Single(updated.MergedRanges);
+        Assert.Equal("250", At(new FileService().Load(path), 0, 1).Expression);
+    });
+
+    [Theory]
+    [InlineData("Budget")]
+    [InlineData(null)]
+    public void SavingDoesNotTouchUnrelatedSheet1(string? sheetName) => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            workbook.AddWorksheet("Budget").Cell("A1").Value = "old";
+            var other = workbook.AddWorksheet("Sheet1");
+            other.Cell("A1").Value = "keep me";
+            other.Cell("B2").Value = 42;
+        });
+
+        var worksheet = LoadWorksheet(path, out _);
+        worksheet.SetCell(0, 0, "new");
+        Save(path, worksheet, sheetName);
+
+        using var saved = new XLWorkbook(path);
+        Assert.Equal(["Budget", "Sheet1"], saved.Worksheets.Select(s => s.Name));
+        Assert.Equal("new", saved.Worksheet("Budget").Cell("A1").Value.GetText());
+        Assert.Equal("keep me", saved.Worksheet("Sheet1").Cell("A1").Value.GetText());
+        Assert.Equal(42, saved.Worksheet("Sheet1").Cell("B2").Value.GetNumber());
+    });
+
+    [Fact]
+    public void SavingFollowsLoadedWorksheetAfterReordering() => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            workbook.AddWorksheet("Other").Cell("A1").Value = "keep me";
+            workbook.AddWorksheet("Budget").Cell("A1").Value = "old";
+        });
+
+        Save(path, [new(0, 0) { Expression = "new" }], "Budget");
+
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("keep me", saved.Worksheet("Other").Cell("A1").Value.GetText());
+        Assert.Equal("new", saved.Worksheet("Budget").Cell("A1").Value.GetText());
+    });
+
+    [Fact]
+    public void SavingRestoresMissingWorksheetWithoutOverwritingOthers() => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => workbook.AddWorksheet("Other").Cell("A1").Value = "keep me");
+
+        Save(path, [new(0, 0) { Expression = "new" }], "Budget");
+
+        using (var saved = new XLWorkbook(path)) {
+            Assert.Equal("keep me", saved.Worksheet("Other").Cell("A1").Value.GetText());
+        }
+        Assert.Equal("new", At(new FileService().Load(path), 0, 0).Expression);
+    });
+
+    [Fact]
+    public void NewWorkbookUsesSheet1() => WithTempXlsx(path => {
+        Assert.Equal("Sheet1", Save(path, [new(0, 0) { Expression = "x" }]));
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("Sheet1", Assert.Single(saved.Worksheets).Name);
+    });
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public void BlankSheetNameFallsBackToDefaultTarget(string sheetName) => WithTempXlsx(path => {
+        Assert.Equal("Sheet1", Save(path, [new(0, 0) { Expression = "x" }], sheetName));
+
+        CreateWorkbook(path, workbook => workbook.AddWorksheet("Budget").Cell("A1").Value = "old");
+        Assert.Equal("Budget", Save(path, [new(0, 0) { Expression = "new" }], sheetName));
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("new", Assert.Single(saved.Worksheets).Cell("A1").Value.GetText());
+    });
+
+    [Theory]
+    [InlineData("Data")]
+    [InlineData(null)]
+    public void WorksheetStyleDoesNotLeakIntoSavedCells(string? sheetName) => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Style.NumberFormat.Format = "yyyy-mm-dd";
+            data.Style.Font.Bold = true;
+            data.Style.Font.FontName = "Arial";
+            data.Cell("A1").Value = "old";
+        });
+
+        Save(path, [new(0, 0) { Expression = "5" }, new(1, 0) { Expression = "6" }], sheetName);
+
+        var reloaded = new FileService().Load(path);
+        Assert.Equal(["5", "6"], reloaded.Cells.OrderBy(c => c.Row).Select(c => c.Expression));
+        Assert.All(reloaded.Cells, cell => Assert.False(cell.IsBold));
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("Arial", saved.Worksheet("Data").Cell("A1").Style.Font.FontName);
+    });
+
+    [Theory]
+    [InlineData("00123")]
+    [InlineData("=2+3")]
+    [InlineData("=")]
+    [InlineData("1e5")]
+    [InlineData("TRUE")]
+    [InlineData("2024-01-15")]
+    [InlineData("10:30:00")]
+    [InlineData("'quoted")]
+    [InlineData("plain")]
+    public void XlsxRoundTripKeepsText(string text) => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var cell = workbook.AddWorksheet("Data").Cell("A1");
+            // ClosedXML consumes one leading apostrophe on assignment.
+            cell.Value = text.StartsWith('\'') ? "'" + text : text;
+        });
+
+        for (int i = 0; i < 2; i++) {
+            var worksheet = LoadWorksheet(path, out var sheet);
+            Assert.Equal(CellType.Text, worksheet.GetCell(0, 0).Type);
+            Assert.Equal(text, worksheet.GetCell(0, 0).Value);
+            Save(path, worksheet, sheet.SheetName);
+
+            using var saved = new XLWorkbook(path);
+            var cell = saved.Worksheet("Data").Cell("A1");
+            Assert.False(cell.HasFormula);
+            Assert.Equal(XLDataType.Text, cell.DataType);
+            Assert.Equal(text, cell.Value.GetText());
+        }
+    });
+
+    [Fact]
+    public void XlsxRoundTripKeepsTypedValuesAndNumberFormats() => WithTempXlsx(path => {
+        var date = new DateTime(2024, 1, 15);
+        var dateTime = new DateTime(2024, 1, 15, 10, 20, 30, 456);
+        var time = new TimeSpan(0, 37, 20, 5, 7);
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Cell("A1").Value = true;
+            data.Cell("A2").Value = false;
+            data.Cell("A3").Value = date;
+            data.Cell("A3").Style.NumberFormat.Format = "dd-mmm-yyyy";
+            data.Cell("A4").Value = dateTime;
+            data.Cell("A5").Value = time;
+            data.Cell("A6").Value = 0.25;
+            data.Cell("A6").Style.NumberFormat.Format = "0.0%";
+            data.Cell("A7").FormulaA1 = "A6*2";
+            data.Cell("A7").Style.NumberFormat.NumberFormatId = 10;
+        });
+
+        var original = CultureInfo.CurrentCulture;
+        try {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            var worksheet = LoadWorksheet(path, out var sheet);
+            Assert.Equal(
+                ["TRUE", "FALSE", "2024-01-15", "2024-01-15 10:20:30.456", "37:20:05.007", "0.25", "=A6*2"],
+                sheet.Cells.OrderBy(c => c.Row).Select(c => c.Expression));
+            Save(path, worksheet, sheet.SheetName);
+        }
+        finally {
+            CultureInfo.CurrentCulture = original;
+        }
+
+        using var saved = new XLWorkbook(path);
+        var result = saved.Worksheet("Data");
+        Assert.True(result.Cell("A1").Value.GetBoolean());
+        Assert.False(result.Cell("A2").Value.GetBoolean());
+        Assert.Equal(date, result.Cell("A3").Value.GetDateTime());
+        Assert.Equal("dd-mmm-yyyy", result.Cell("A3").Style.NumberFormat.Format);
+        Assert.Equal(dateTime, result.Cell("A4").Value.GetDateTime());
+        Assert.Equal(time, result.Cell("A5").Value.GetTimeSpan());
+        Assert.Equal(0.25, result.Cell("A6").Value.GetNumber());
+        Assert.Equal("0.0%", result.Cell("A6").Style.NumberFormat.Format);
+        Assert.Equal("A6*2", result.Cell("A7").FormulaA1);
+        Assert.Equal(10, result.Cell("A7").Style.NumberFormat.NumberFormatId);
+    });
+
+    [Fact]
+    public void NumberReplacingDateDoesNotBecomeDate() => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Column(1).Style.NumberFormat.Format = "yyyy-mm-dd";
+            data.Cell("A1").Value = new DateTime(2024, 1, 15);
+        });
+
+        var worksheet = LoadWorksheet(path, out var sheet);
+        worksheet.SetCell(0, 0, "5");
+        worksheet.SetCell(1, 0, "6");
+        Save(path, worksheet, sheet.SheetName);
+
+        var reloaded = new FileService().Load(path);
+        Assert.Equal("5", At(reloaded, 0, 0).Expression);
+        Assert.Equal("6", At(reloaded, 1, 0).Expression);
+    });
+
+    [Fact]
+    public void ContentTypedIntoMergedRangeIsSaved() => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Cell("A1").Value = "title";
+            data.Range("A1:B1").Merge();
+        });
+
+        var worksheet = LoadWorksheet(path, out var sheet);
+        worksheet.SetCell(0, 1, "hidden");
+        Save(path, worksheet, sheet.SheetName);
+
+        var reloaded = new FileService().Load(path);
+        Assert.Equal("title", At(reloaded, 0, 0).Expression);
+        Assert.Equal("hidden", At(reloaded, 0, 1).Expression);
+    });
+
+    [Fact]
+    public void JsonKeepsExpressionsAndFormat() {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".json");
+        try {
+            string[] expressions = ["'00123", "'=2+3", "TRUE", "2024-01-15", "=1+1"];
+            var service = new FileService();
+            Assert.Null(service.Save(path, expressions.Select((e, i) => new Cell(i, 0) { Expression = e }), new(), new()));
+            Assert.DoesNotContain("SheetName", File.ReadAllText(path));
+            Assert.Equal(expressions, service.Load(path).Cells.Select(c => c.Expression));
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    private static CellDto At(SheetDto sheet, int row, int col) => sheet.Cells.Single(c => c.Row == row && c.Col == col);
+
+    private static void WithTempXlsx(Action<string> test) {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+        try {
+            test(path);
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    private static void CreateWorkbook(string path, Action<XLWorkbook> build) {
+        using var workbook = new XLWorkbook();
+        build(workbook);
+        workbook.SaveAs(path);
+    }
+
+    private static Worksheet LoadWorksheet(string path, out SheetDto sheet) {
+        sheet = new FileService().Load(path);
+        var worksheet = new Worksheet();
+        foreach (var cell in sheet.Cells) worksheet.SetCell(cell.Row, cell.Col, cell.Expression);
+        return worksheet;
+    }
+
+    private static string? Save(string path, Worksheet worksheet, string? sheetName) =>
+        new FileService().Save(path, worksheet.Cells, new(), new(), sheetName);
+
+    private static string? Save(string path, Cell[] cells, string? sheetName = null) =>
+        new FileService().Save(path, cells, new(), new(), sheetName);
 }
