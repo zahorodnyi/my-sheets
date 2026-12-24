@@ -1,120 +1,104 @@
 using System;
-using System.Collections.Generic;
 using System.Text;
 using Avalonia.Layout;
+using MySheets.Core.Common;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
 internal sealed class InternalClipboardData
 {
     public string TsvContent { get; set; } = string.Empty;
-    public List<CellClipboardModel> Cells { get; set; } = new();
-    public int RowCount { get; set; }
-    public int ColCount { get; set; }
+    public required CellSnapshot[,] Cells { get; init; }
+    public int SourceRow { get; init; }
+    public int SourceCol { get; init; }
+    public bool IsCut { get; set; }
 }
 
-internal sealed class CellClipboardModel
+internal sealed record CellSnapshot
 {
-    public int RelRow { get; set; }
-    public int RelCol { get; set; }
-    public string Expression { get; set; } = string.Empty;
-    public string BackgroundColor { get; set; } = SheetStyleDefaults.BackgroundColor;
-    public string TextColor { get; set; } = SheetStyleDefaults.TextColor;
-    public bool IsBold { get; set; }
-    public bool IsItalic { get; set; }
-    public double FontSize { get; set; }
-    public string BorderThickness { get; set; } = SheetStyleDefaults.BorderThickness;
-    public string TextAlignment { get; set; } = "Left";
+    public string Expression { get; init; } = string.Empty;
+    public string BackgroundColor { get; init; } = SheetStyleDefaults.BackgroundColor;
+    public string TextColor { get; init; } = SheetStyleDefaults.TextColor;
+    public bool IsBold { get; init; }
+    public bool IsItalic { get; init; }
+    public double FontSize { get; init; } = SheetStyleDefaults.FontSize;
+    public string BorderThickness { get; init; } = SheetStyleDefaults.BorderThickness;
+    public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
+
+    public static CellSnapshot From(CellViewModel cell) => new()
+    {
+        Expression = cell.Expression,
+        BackgroundColor = cell.BackgroundColor,
+        TextColor = cell.TextColor,
+        IsBold = cell.IsBold,
+        IsItalic = cell.IsItalic,
+        FontSize = cell.FontSize,
+        BorderThickness = cell.RawBorderThickness,
+        Alignment = cell.CellAlignment
+    };
+
+    public void Apply(CellViewModel cell, string expression)
+    {
+        cell.Expression = expression;
+        cell.SetBackgroundColor(BackgroundColor);
+        cell.SetTextColor(TextColor);
+        cell.IsBold = IsBold;
+        cell.IsItalic = IsItalic;
+        cell.FontSize = FontSize;
+        cell.SetBorder(BorderThickness);
+        cell.CellAlignment = Alignment;
+    }
 }
 
 internal static class SheetClipboard
 {
+    // All sheets on the same UI thread share one clipboard.
+    [ThreadStatic]
     private static InternalClipboardData? _internalClipboard;
 
-    public static string Copy(SheetViewModel sheet, SelectionRange range)
+    public static string Copy(SheetViewModel sheet, SelectionRange range, bool cut = false)
     {
         var (r1, r2, c1, c2) = range;
         var sb = new StringBuilder();
-        var clipboardData = new InternalClipboardData
-        {
-            RowCount = r2 - r1 + 1,
-            ColCount = c2 - c1 + 1
-        };
-
+        var cells = new CellSnapshot[r2 - r1 + 1, c2 - c1 + 1];
         for (int r = r1; r <= r2; r++)
         {
-            var row = sheet.Rows[r];
-
+            if (r > r1) sb.Append("\r\n");
             for (int c = c1; c <= c2; c++)
             {
-                var cellVm = row.Cells[c];
-
-                string val = cellVm.Expression;
-                val = val.Replace("\t", " ").ReplaceLineEndings(" ");
-                sb.Append(val);
-                if (c < c2)
-                {
-                    sb.Append("\t");
-                }
-
-                clipboardData.Cells.Add(new CellClipboardModel
-                {
-                    RelRow = r - r1,
-                    RelCol = c - c1,
-                    Expression = cellVm.Expression,
-                    BackgroundColor = cellVm.BackgroundColor,
-                    TextColor = cellVm.TextColor,
-                    IsBold = cellVm.IsBold,
-                    IsItalic = cellVm.IsItalic,
-                    FontSize = cellVm.FontSize,
-                    BorderThickness = cellVm.RawBorderThickness,
-                    TextAlignment = cellVm.RawTextAlignment
-                });
-            }
-            if (r < r2)
-            {
-                sb.Append("\r\n");
+                var cell = sheet.Rows[r].Cells[c];
+                cells[r - r1, c - c1] = CellSnapshot.From(cell);
+                if (c > c1) sb.Append('\t');
+                sb.Append(cell.Expression.Replace("\t", " ").ReplaceLineEndings(" "));
             }
         }
-
-        string tsv = sb.ToString();
-        clipboardData.TsvContent = tsv;
-
-        _internalClipboard = clipboardData;
-
-        return tsv;
+        _internalClipboard = new InternalClipboardData
+        {
+            SourceRow = r1,
+            SourceCol = c1,
+            IsCut = cut,
+            Cells = cells,
+            TsvContent = sb.ToString()
+        };
+        return _internalClipboard.TsvContent;
     }
 
     public static void Paste(SheetViewModel sheet, string text, int startRow, int startCol)
     {
-        if (_internalClipboard is { } data && data.TsvContent == text)
+        if (_internalClipboard is { } data && data.TsvContent.ReplaceLineEndings() == text.ReplaceLineEndings())
         {
-            foreach (var item in data.Cells)
+            int endRow = Math.Min(sheet.Rows.Count, startRow + data.Cells.GetLength(0)) - 1;
+            int endCol = Math.Min(sheet.ColumnHeaders.Count, startCol + data.Cells.GetLength(1)) - 1;
+            int rowDelta = startRow - data.SourceRow;
+            int colDelta = startCol - data.SourceCol;
+            sheet.ApplyCells(new SelectionRange(startRow, endRow, startCol, endCol), cell =>
             {
-                int targetRow = startRow + item.RelRow;
-                int targetCol = startCol + item.RelCol;
-
-                if (targetRow < sheet.Rows.Count && targetCol < sheet.ColumnHeaders.Count)
-                {
-                    var cell = sheet.Rows[targetRow].Cells[targetCol];
-                    cell.Expression = item.Expression;
-                    cell.SetBackgroundColor(item.BackgroundColor);
-                    cell.SetTextColor(item.TextColor);
-                    cell.IsBold = item.IsBold;
-                    cell.IsItalic = item.IsItalic;
-                    cell.FontSize = item.FontSize;
-                    cell.SetBorder(item.BorderThickness);
-                    if (Enum.TryParse<HorizontalAlignment>(item.TextAlignment, out var align))
-                    {
-                        cell.CellAlignment = align;
-                    }
-                }
-            }
-
-            sheet.UpdateSelection(
-                Math.Min(sheet.Rows.Count - 1, startRow + data.RowCount - 1),
-                Math.Min(sheet.ColumnHeaders.Count - 1, startCol + data.ColCount - 1)
-            );
+                var item = data.Cells[cell.Row - startRow, cell.Col - startCol];
+                item.Apply(cell, data.IsCut ? item.Expression :
+                    CellReferenceUtility.ShiftFormulaReferences(item.Expression, rowDelta, colDelta));
+            });
+            data.IsCut = false;
+            sheet.UpdateSelection(endRow, endCol);
         }
         else
         {

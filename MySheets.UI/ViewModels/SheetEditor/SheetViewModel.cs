@@ -16,7 +16,8 @@ public partial class SheetViewModel : ObservableObject
     private const double DefaultRowHeight = 25;
     private const double RowHeightPerFontSize = 1.4;
 
-    private SelectionRange Selection => SelectionRange.Between(_anchorRow, _anchorCol, _currentRow, _currentCol);
+    internal SelectionRange Selection => SelectionRange.Between(_anchorRow, _anchorCol, _currentRow, _currentCol);
+    internal (int Row, int Col) SelectionEnd => (_currentRow, _currentCol);
 
     public Worksheet Worksheet { get; }
     public UndoRedoManager History { get; }
@@ -98,6 +99,7 @@ public partial class SheetViewModel : ObservableObject
         if (e.PropertyName is nameof(RowViewModel.Height) or nameof(ColumnViewModel.Width))
         {
             HasUnsavedChanges = true;
+            UpdateSelectionGeometry();
         }
     }
 
@@ -193,6 +195,9 @@ public partial class SheetViewModel : ObservableObject
         UpdateAddressText();
     }
 
+    internal void ToggleBold() => ApplyToSelection(cell => cell.IsBold = !cell.IsBold);
+    internal void ToggleItalic() => ApplyToSelection(cell => cell.IsItalic = !cell.IsItalic);
+
     public void ApplyStyleToSelection(Action<CellViewModel> applyAction) => ApplyToSelection(applyAction);
 
     private void ApplyToSelection(Action<CellViewModel> apply)
@@ -230,6 +235,22 @@ public partial class SheetViewModel : ObservableObject
                 FitRowHeight(Rows[cell.Row], newSize);
             }
         });
+    }
+
+    // Paste and fill fit each affected row once, after all its cells have their new styles.
+    internal void ApplyCells(SelectionRange range, Action<CellViewModel> apply)
+    {
+        for (int r = range.StartRow; r <= range.EndRow; r++)
+        {
+            var row = Rows[r];
+            double maxSize = 0;
+            for (int c = range.StartCol; c <= range.EndCol; c++)
+            {
+                apply(row.Cells[c]);
+                maxSize = Math.Max(maxSize, row.Cells[c].FontSize);
+            }
+            FitRowHeight(row, maxSize);
+        }
     }
 
     private void FitRowHeight(RowViewModel row, double newSize)
@@ -316,7 +337,7 @@ public partial class SheetViewModel : ObservableObject
         SelectionGeometryUpdated?.Invoke(this, EventArgs.Empty);
     }
 
-    private (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)
+    internal (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)
     {
         var (startR, endR, startC, endC) = range;
         double x = 0;
@@ -437,12 +458,30 @@ public partial class SheetViewModel : ObservableObject
         return Worksheet.IsFormulaValid(formula);
     }
 
-    public string CopySelection() =>
-        IsInGrid(_anchorRow, _anchorCol) ? SheetClipboard.Copy(this, Selection) : string.Empty;
+    private bool HasSelection => SelectedCell != null && IsInGrid(_anchorRow, _anchorCol);
+
+    public string CopySelection() => HasSelection ? SheetClipboard.Copy(this, Selection) : string.Empty;
+
+    public string CutSelection()
+    {
+        if (!HasSelection) return string.Empty;
+        string text = SheetClipboard.Copy(this, Selection, cut: true);
+        var empty = new CellSnapshot();
+        History.StartGroup();
+        try
+        {
+            ApplyCells(Selection, cell => empty.Apply(cell, string.Empty));
+        }
+        finally
+        {
+            History.EndGroup();
+        }
+        return text;
+    }
 
     public void PasteData(string text)
     {
-        if (string.IsNullOrEmpty(text) || !IsInGrid(_anchorRow, _anchorCol))
+        if (text == null || !HasSelection)
         {
             return;
         }

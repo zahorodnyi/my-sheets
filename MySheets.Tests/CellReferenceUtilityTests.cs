@@ -5,6 +5,30 @@ namespace MySheets.Tests;
 
 public class CellReferenceUtilityTests {
     [Theory]
+    [InlineData(null, 1, 2, "")]
+    [InlineData("", 1, 2, "")]
+    [InlineData("A1:B2", 1, 2, "A1:B2")]
+    [InlineData("=a1+$B2", 0, 0, "=a1+$B2")]
+    [InlineData("=LOG10(A1)", 1, 1, "=LOG10(B2)")]
+    [InlineData("=LOG10 (A1)+LOG10", 1, 0, "=LOG10 (A2)+LOG11")]
+    [InlineData("=Z9+$A$1+$A1+A$1", 2, 1, "=AA11+$A$1+$A3+B$1")]
+    [InlineData("=SUM($A$1:B5,A$1:$B5)+AVERAGE(A1:B2)", 2, 1, "=SUM($A$1:C7,B$1:$B7)+AVERAGE(B3:C4)")]
+    [InlineData("=MAX(MIN(C3,12.5),MEDIAN(B2:D4))+1E2", -1, -1, "=MAX(MIN(B2,12.5),MEDIAN(A1:C3))+1E2")]
+    [InlineData("=SUM(A1:B2)+A$2+$A1+$A$1", -1, -1, "=SUM(#REF!:A1)+#REF!+#REF!+$A$1")]
+    [InlineData("=A2147483647+B1", 1, int.MaxValue, "=#REF!+#REF!")]
+    [InlineData("=ABCDEFGHIJ1+B999999999999", 1, 1, "=#REF!+#REF!")]
+    [InlineData("=B2+$B$1", int.MinValue, int.MinValue, "=#REF!+$B$1")]
+    public void ShiftReferences(string? formula, int rows, int columns, string expected) =>
+        Assert.Equal(expected, CellReferenceUtility.ShiftFormulaReferences(formula, rows, columns));
+
+    [Fact]
+    public void ShiftCanReachLastColumnButCannotGoBeyondIt() {
+        string last = CellReferenceUtility.GetColumnName(int.MaxValue);
+        Assert.Equal($"={last}1", CellReferenceUtility.ShiftFormulaReferences("=A1", 0, int.MaxValue));
+        Assert.Equal("=#REF!", CellReferenceUtility.ShiftFormulaReferences($"={last}1", 0, 1));
+    }
+
+    [Theory]
     [InlineData("A", 0)]
     [InlineData("Z", 25)]
     [InlineData("AA", 26)]

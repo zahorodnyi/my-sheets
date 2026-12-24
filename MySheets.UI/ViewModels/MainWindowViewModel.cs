@@ -260,22 +260,10 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void ToggleBold()
-    {
-        ActiveSheet?.ApplyStyleToSelection(cell =>
-        {
-            cell.IsBold = !cell.IsBold;
-        });
-    }
+    private void ToggleBold() => ActiveSheet?.ToggleBold();
 
     [RelayCommand]
-    private void ToggleItalic()
-    {
-        ActiveSheet?.ApplyStyleToSelection(cell =>
-        {
-            cell.IsItalic = !cell.IsItalic;
-        });
-    }
+    private void ToggleItalic() => ActiveSheet?.ToggleItalic();
 
     [RelayCommand]
     private void ApplyTextColor(string? colorHex)

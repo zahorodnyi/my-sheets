@@ -20,10 +20,17 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
     private bool _isCloseConfirmed;
 
     internal TextBox FormulaBarControl => FormulaBar;
+    internal bool IsSheetBlocked => FileErrorPopup.IsVisible || OwnedWindows.Count > 0;
+    private SheetView? SheetView => this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
 
     public MainWindow()
     {
         InitializeComponent();
+        AddHandler(KeyDownEvent, OnSaveShortcut, RoutingStrategies.Tunnel);
+        FileErrorPopup.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == IsVisibleProperty) SheetView?.UpdateFillHandle();
+        };
     }
 
     protected override void OnDataContextChanged(EventArgs e)
@@ -46,7 +53,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         // Taking focus from the cell editor commits the edit in progress. An open dialog must keep its focus.
         if (OwnedWindows.Count == 0)
         {
-            this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault()?.Focus();
+            SheetView?.Focus();
         }
         if (!vm.Sheets.Any(sheet => sheet.HasUnsavedChanges))
         {
@@ -69,13 +76,23 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
     }
 
-    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
+    public async Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
     {
         if (WindowState == WindowState.Minimized)
         {
             WindowState = WindowState.Normal;
         }
-        return new UnsavedChangesDialog(sheet.Name, saveError).ShowDialog<UnsavedChangesChoice>(this);
+        var choice = new UnsavedChangesDialog(sheet.Name, saveError).ShowDialog<UnsavedChangesChoice>(this);
+        SheetView?.UpdateFillHandle();
+        try
+        {
+            return await choice;
+        }
+        finally
+        {
+            // ShowDialog can complete before Avalonia removes the dialog from OwnedWindows.
+            Dispatcher.UIThread.Post(() => SheetView?.UpdateFillHandle());
+        }
     }
 
     private async void OnOpenFileClick(object? sender, RoutedEventArgs e)
@@ -116,46 +133,42 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
     }
 
-    private async void OnSaveFileClick(object? sender, RoutedEventArgs e)
+    private async void OnSaveShortcut(object? sender, KeyEventArgs e)
     {
-        try
+        if (e.Key != Key.S || (e.KeyModifiers & ~KeyModifiers.Shift) is not (KeyModifiers.Control or KeyModifiers.Meta)
+            || FontSizeEditor.IsFocused)
         {
-            await SaveFileAs();
+            return;
         }
-        catch (Exception ex)
-        {
-            ShowSaveError(ex);
-        }
+        e.Handled = true;
+        await SaveAsync(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
 
-    private async void OnSaveClick(object? sender, RoutedEventArgs e)
+    private async void OnSaveFileClick(object? sender, RoutedEventArgs e) => await SaveAsync(saveAs: true);
+
+    private async void OnSaveClick(object? sender, RoutedEventArgs e) => await SaveAsync(saveAs: false);
+
+    private async Task SaveAsync(bool saveAs)
     {
+        if (IsSheetBlocked || DataContext is not MainWindowViewModel { ActiveSheet: { } sheet } vm ||
+            SheetView?.PrepareForSave() == false)
+        {
+            return;
+        }
         try
         {
-            if (DataContext is MainWindowViewModel vm)
+            if (!saveAs && !string.IsNullOrEmpty(sheet.FilePath))
             {
-                if (vm.ActiveSheet != null && !string.IsNullOrEmpty(vm.ActiveSheet.FilePath))
-                {
-                    vm.SaveCurrentSheetCommand.Execute(null);
-                }
-                else
-                {
-                    await SaveFileAs();
-                }
+                vm.SaveCurrentSheetCommand.Execute(null);
+            }
+            else if (await (vm.Dialogs ?? this).PickSavePathAsync(sheet) is { } path)
+            {
+                vm.SaveSheet(sheet, path);
             }
         }
         catch (Exception ex)
         {
             ShowSaveError(ex);
-        }
-    }
-
-    private async Task SaveFileAs()
-    {
-        if (DataContext is MainWindowViewModel { ActiveSheet: { } sheet } vm &&
-            await PickSavePathAsync(sheet) is { } path)
-        {
-            vm.SaveSheet(sheet, path);
         }
     }
 
@@ -211,7 +224,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         FileErrorPopup.IsVisible = false;
 
         // Return to the sheet: the File menu that had focus is already closed.
-        var sheetView = this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
+        var sheetView = SheetView;
         (sheetView ?? (InputElement)this).Focus();
     }
 
@@ -223,7 +236,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
             {
                 string formula = $"={functionName.ToUpperInvariant()}()";
 
-                var sheetView = this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
+                var sheetView = SheetView;
 
                 if (sheetView != null)
                 {

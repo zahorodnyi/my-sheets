@@ -141,6 +141,11 @@
                             BorderBrush="#1A73E8" BorderThickness="2" Background="Transparent"
                             IsHitTestVisible="False" IsVisible="False"/>
 
+                    <Rectangle x:Name="FillPreview" IsVisible="False" IsHitTestVisible="False"
+                               Stroke="#1A73E8" StrokeThickness="2" StrokeDashArray="4,2"/>
+                    <Border x:Name="FillHandle" Width="8" Height="8" IsVisible="False"
+                            Background="#1A73E8" BorderBrush="White" BorderThickness="1" Cursor="Cross"/>
+
                     <TextBox x:Name="FloatingEditor" IsVisible="False" Background="White" BorderThickness="0" MinHeight="0"
                              Padding="9,0,0,0" CornerRadius="0" FontSize="12" VerticalContentAlignment="Center"
                              HorizontalAlignment="Left" VerticalAlignment="Top"/>
