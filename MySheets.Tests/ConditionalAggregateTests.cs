@@ -6,9 +6,17 @@ namespace MySheets.Tests;
 public class ConditionalAggregateTests {
     [Theory]
     [InlineData("=COUNT(A1:A7)", 2.0)]
-    [InlineData("=COUNTA(A1:A7)", 5.0)]
-    [InlineData("=count(A1:A7,1+1,TRUE,\"10\",A6)", 3.0)]
-    [InlineData("=counta(A1:A7,1+1,TRUE,\"10\",A6)", 8.0)]
+    [InlineData("=COUNTA(A1:A7)", 6.0)]
+    [InlineData("=count(A1:A7,1+1,TRUE,\"10\",A6)", 5.0)]
+    [InlineData("=counta(A1:A7,1+1,TRUE,\"10\",A6)", 9.0)]
+    [InlineData("=COUNT(A2)", 0.0)]
+    [InlineData("=COUNT(A3)", 0.0)]
+    [InlineData("=COUNT(TRUE)", 1.0)]
+    [InlineData("=COUNT(\"10\")", 1.0)]
+    [InlineData("=COUNT(FALSE,\"x\",\"\",1/0)", 1.0)]
+    [InlineData("=COUNTA(A6)", 0.0)]
+    [InlineData("=COUNTA(A7)", 1.0)]
+    [InlineData("=COUNTA(\"\")", 1.0)]
     [InlineData("=COUNTA(A4,1/0,FALSE)", 3.0)]
     public void CountsHandleErrorsBooleansAndText(string formula, double expected) {
         var sheet = new Worksheet();
@@ -21,6 +29,16 @@ public class ConditionalAggregateTests {
         sheet.SetCell(0, 1, formula);
         Assert.Equal(expected, sheet.GetCell(0, 1).Value);
         Assert.Equal(7, sheet.ActiveCellCount);
+    }
+
+    [Fact]
+    public void CountAIncludesApostropheTextUntilTheCellIsCleared() {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, "'");
+        sheet.SetCell(0, 1, "=COUNTA(A1:A2)");
+        Assert.Equal(1.0, sheet.GetCell(0, 1).Value);
+        sheet.SetCell(0, 0, "");
+        Assert.Equal(0.0, sheet.GetCell(0, 1).Value);
     }
 
     [Theory]

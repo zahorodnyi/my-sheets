@@ -111,7 +111,7 @@ public class FormulaEvaluator {
                 if (value.IsError) return value;
                 if (value.Kind == ValueKind.Blank) continue;
                 if (value.Kind == ValueKind.Text) {
-                    if (source is Area) continue;
+                    if (source is Area or Reference) continue;
                     return Error;
                 }
                 // Even a decisive result must not hide an error in a later argument.
@@ -195,10 +195,11 @@ public class FormulaEvaluator {
         private FormulaValue Count(Call call) {
             double count = 0;
             foreach (var (value, source) in Values(call)) {
+                bool direct = source is not (Area or Reference);
                 if (call.Name == "COUNT") {
-                    if (value.Kind == ValueKind.Number) count++;
+                    if (value.Kind == ValueKind.Number || (direct && !value.AsNumber(false).IsError)) count++;
                 }
-                else if (!value.IsEmpty || source is not (Area or Reference)) {
+                else if (value.Kind != ValueKind.Blank || direct) {
                     count++;
                 }
             }

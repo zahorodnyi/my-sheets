@@ -5,6 +5,17 @@ namespace MySheets.Tests;
 
 public class FormulaFunctionTests {
     [Theory]
+    [InlineData("=AND(A1,TRUE)", true)]
+    [InlineData("=OR(A1,FALSE)", false)]
+    [InlineData("=AND(A1)", "#ERROR!")]
+    [InlineData("=OR(A1)", "#ERROR!")]
+    [InlineData("=AND(\"label\",TRUE)", "#ERROR!")]
+    [InlineData("=OR(\"label\",FALSE)", "#ERROR!")]
+    public void LogicalAggregatesSkipReferencedTextOnly(string formula, object expected) {
+        Assert.Equal(expected, new FormulaEvaluator().Evaluate(formula, _ => "label"));
+    }
+
+    [Theory]
     [InlineData("=if(TRUE,1)", 1.0)]
     [InlineData("=IF(0,10)", false)]
     [InlineData("=IF(-2,\"yes\",\"no\")", "yes")]
