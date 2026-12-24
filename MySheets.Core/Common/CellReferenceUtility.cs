@@ -9,6 +9,37 @@ public static partial class CellReferenceUtility {
     [GeneratedRegex(@"(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
     private static partial Regex StandaloneReferenceRegex();
 
+    // Unlike dependency extraction, shifting also visits both endpoints of a range.
+    [GeneratedRegex(@"(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$])")]
+    private static partial Regex FormulaReferenceRegex();
+
+    public static string ShiftFormulaReferences(string? formula, int rowDelta, int colDelta) {
+        if (formula == null || !formula.StartsWith('=') || (rowDelta == 0 && colDelta == 0)) {
+            return formula ?? string.Empty;
+        }
+
+        return FormulaReferenceRegex().Replace(formula, match => {
+            string reference = match.Value;
+            bool lockColumn = reference.StartsWith('$');
+            bool lockRow = reference.IndexOf('$', 1) >= 0;
+            try {
+                var (row, col) = ParseReference(reference);
+                long newRow = lockRow ? row : (long)row + rowDelta;
+                long newCol = lockColumn ? col : (long)col + colDelta;
+                // ParseReference stores the one-based row number in an int.
+                if (newRow is < 0 or >= int.MaxValue || newCol is < 0 or > int.MaxValue) {
+                    return "#REF!";
+                }
+                if (newRow == row && newCol == col) return reference;
+                return (lockColumn ? "$" : "") + GetColumnName((int)newCol)
+                    + (lockRow ? "$" : "") + (newRow + 1);
+            }
+            catch (ArgumentException) {
+                return "#REF!";
+            }
+        });
+    }
+
     public static (int Row, int Col) ParseReference(string reference) {
         var match = ReferenceRegex().Match(reference);
         if (!match.Success || !int.TryParse(match.Groups[2].Value, out var row)) {
