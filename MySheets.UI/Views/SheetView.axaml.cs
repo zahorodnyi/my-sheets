@@ -19,7 +19,8 @@ public partial class SheetView : UserControl
     private bool _isResizingColumn;
     private bool _isResizingRow;
     private bool _isSelecting;
-    private bool _isFilling;
+    private IPointer? _fillPointer;
+    private bool IsFilling => _fillPointer != null;
     private Point _fillStart;
     private bool _isSyncingText;
 
@@ -348,7 +349,7 @@ public partial class SheetView : UserControl
     protected override void OnTextInput(TextInputEventArgs e)
     {
         base.OnTextInput(e);
-        if (IsBlocked || _isFilling)
+        if (IsBlocked || IsFilling)
         {
             return;
         }
@@ -389,8 +390,17 @@ public partial class SheetView : UserControl
     protected override async void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (TopLevel.GetTopLevel(this) is MainWindow { IsSheetBlocked: true } || _isFilling)
+        if (TopLevel.GetTopLevel(this) is MainWindow { IsSheetBlocked: true })
         {
+            return;
+        }
+        if (IsFilling)
+        {
+            if (e.Key == Key.Escape)
+            {
+                CancelFill();
+                e.Handled = true;
+            }
             return;
         }
         if (ValidationPopup.IsVisible)
@@ -432,7 +442,7 @@ public partial class SheetView : UserControl
                         await clipboard.SetTextAsync(e.Key == Key.X ? vm.CutSelection() : vm.CopySelection());
                     }
                     else if (await clipboard.TryGetTextAsync() is { } text && DataContext == vm && !IsBlocked &&
-                             !FloatingEditor.IsVisible)
+                             !IsFilling && !FloatingEditor.IsVisible)
                     {
                         vm.PasteData(text);
                     }
@@ -512,7 +522,7 @@ public partial class SheetView : UserControl
         if (e.Source == FillHandle)
         {
             Focus();
-            _isFilling = true;
+            _fillPointer = e.Pointer;
             _fillStart = e.GetPosition(OverlayCanvas);
             e.Pointer.Capture(FillHandle);
             e.Handled = true;
@@ -641,7 +651,7 @@ public partial class SheetView : UserControl
 
     internal bool PrepareForSave()
     {
-        if (IsBlocked || _isFilling) return false;
+        if (IsBlocked || IsFilling) return false;
         if (_editingCellViewModel == null) return true;
         if (!TryCommitEditor()) return false;
         Focus();
@@ -768,8 +778,10 @@ public partial class SheetView : UserControl
 
     private void CancelFill()
     {
-        _isFilling = false;
+        var pointer = _fillPointer;
+        _fillPointer = null;
         FillPreview.IsVisible = false;
+        if (pointer?.Captured == FillHandle) pointer.Capture(null);
     }
 
     private (int Row, int Col)? GetFillEnd(Point point, SheetViewModel vm)
@@ -794,7 +806,7 @@ public partial class SheetView : UserControl
             return;
         }
 
-        if (_isFilling)
+        if (_fillPointer == e.Pointer)
         {
             var end = GetFillEnd(e.GetPosition(OverlayCanvas), vm);
             if (end is { } cell && vm.Selection.FillTarget(cell.Row, cell.Col) is { } target)
@@ -854,11 +866,12 @@ public partial class SheetView : UserControl
 
     private void OnPointerReleased(object? sender, PointerReleasedEventArgs e)
     {
-        if (_isFilling)
+        if (_fillPointer == e.Pointer)
         {
             CancelFill();
-            e.Pointer.Capture(null);
-            if (!IsBlocked && DataContext is SheetViewModel vm && GetFillEnd(e.GetPosition(OverlayCanvas), vm) is { } end)
+            if (!IsBlocked && DataContext is SheetViewModel vm &&
+                GetFillEnd(e.GetPosition(OverlayCanvas), vm) is { } end &&
+                vm.Selection.FillTarget(end.Row, end.Col) != null)
             {
                 vm.FillRange(end.Row, end.Col);
                 EnsureCellVisible(end.Row, end.Col, vm);

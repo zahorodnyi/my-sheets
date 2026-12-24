@@ -279,6 +279,55 @@ public sealed class SheetInteractionTests : IDisposable {
     }
 
     [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DragBackOrEscapeCancelsFillWithoutAnEdit(bool escape) {
+        Sheet.Worksheet.SetCell(0, 0, "keep");
+        Settle();
+        bool captureLost = false;
+        Handle.PointerCaptureLost += (_, _) => captureLost = true;
+        var start = Handle.TranslatePoint(new Point(4, 4), _window)!.Value;
+        var end = start + new Vector(10, 55);
+        _window.MouseDown(start, MouseButton.Left);
+        _window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        Settle();
+        Assert.True(Preview.IsVisible);
+        if (escape) {
+            Press(PhysicalKey.Escape);
+            Assert.True(captureLost);
+        }
+        else {
+            end = start - new Vector(10, 10);
+            _window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+            Settle();
+        }
+        Assert.False(Preview.IsVisible);
+        _window.MouseUp(end, MouseButton.Left);
+        Settle();
+        Assert.True(captureLost);
+        Assert.True(Handle.IsVisible);
+        Assert.Equal("A1", Sheet.CurrentAddress);
+        Assert.Empty(Sheet.Rows[1].Cells[0].Expression);
+        Assert.False(Sheet.History.CanUndo);
+    }
+
+    [AvaloniaFact]
+    public void DragAboveFirstRowDoesNotScrollBackToTheAnchor() {
+        Sheet.UpdateSelection(0, 11);
+        var viewer = View.FindControl<ScrollViewer>("MainScrollViewer")!;
+        viewer.Offset = new Vector(600, 0);
+        Settle();
+        var start = Handle.TranslatePoint(new Point(4, 4), _window)!.Value;
+        var end = start - new Vector(10, 35);
+        _window.MouseDown(start, MouseButton.Left);
+        _window.MouseMove(end, RawInputModifiers.LeftMouseButton);
+        _window.MouseUp(end, MouseButton.Left);
+        Settle();
+        Assert.Equal(600, viewer.Offset.X);
+        Assert.Equal("A1:L1", Sheet.CurrentAddress);
+    }
+
+    [AvaloniaTheory]
     [InlineData(10, 55, "A1:A4", 3, 0)]
     [InlineData(140, 10, "A1:C1", 0, 2)]
     public void DragPreviewsAndFillsOnlyTheDominantAxis(double dx, double dy, string range, int row, int col) {
