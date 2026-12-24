@@ -39,7 +39,12 @@ public class FormulaEvaluator {
                 case Binary binary:
                     return EvaluateBinary(binary);
                 case Call call:
-                    return Aggregate(call);
+                    return call.Name switch {
+                        "IF" or "IFERROR" or "NOT" => Conditional(call),
+                        "AND" or "OR" => LogicalAggregate(call),
+                        "ROUND" or "ABS" or "SQRT" or "MOD" => MathFunction(call),
+                        _ => Aggregate(call)
+                    };
                 default:
                     return Error;
             }
@@ -82,25 +87,76 @@ public class FormulaEvaluator {
             };
         }
 
-        private IEnumerable<(FormulaValue Value, bool InRange)> Values(Call call) {
+        private FormulaValue Conditional(Call call) {
+            var args = call.Arguments;
+            var first = Evaluate(args[0]);
+            if (call.Name == "IFERROR") return first.Kind == ValueKind.Error ? Evaluate(args[1]) : first;
+            if (first.IsError) return first;
+            if (first.Kind == ValueKind.Text) return Error;
+            if (call.Name == "NOT") return Logical(!first.IsTrue);
+            if (first.IsTrue) return Evaluate(args[1]);
+            return args.Length == 3 ? Evaluate(args[2]) : Logical(false);
+        }
+
+        private FormulaValue LogicalAggregate(Call call) {
+            bool and = call.Name == "AND";
+            bool result = and;
+            bool found = false;
+            foreach (var (value, source) in Values(call)) {
+                if (value.IsError) return value;
+                if (value.Kind == ValueKind.Blank) continue;
+                if (value.Kind == ValueKind.Text) {
+                    if (source is Area) continue;
+                    return Error;
+                }
+                // Even a decisive result must not hide an error in a later argument.
+                found = true;
+                result = and ? result && value.IsTrue : result || value.IsTrue;
+            }
+            return found ? Logical(result) : Error;
+        }
+
+        private FormulaValue MathFunction(Call call) {
+            var args = call.Arguments;
+            var first = Evaluate(args[0]).AsNumber(false);
+            if (first.IsError) return first;
+            double number = first.Number;
+            if (call.Name == "ABS") return Numeric(Math.Abs(number));
+            if (call.Name == "SQRT") return Numeric(Math.Sqrt(number));
+
+            var second = Evaluate(args[1]).AsNumber(false);
+            if (second.IsError) return second;
+            double divisor = second.Number;
+            if (call.Name == "MOD") {
+                return divisor == 0 ? Error : Numeric(number - divisor * Math.Floor(number / divisor));
+            }
+
+            double digits = Math.Truncate(second.Number);
+            if (digits >= 0) {
+                return digits > 15 ? first : Numeric(Math.Round(number, (int)digits, MidpointRounding.AwayFromZero));
+            }
+            if (digits < -308) return Numeric(0);
+            double scale = Math.Pow(10, -digits);
+            return Numeric(Math.Round(number / scale, MidpointRounding.AwayFromZero) * scale);
+        }
+
+        private IEnumerable<(FormulaValue Value, Expression Source)> Values(Call call) {
             foreach (var argument in call.Arguments) {
                 if (argument is Area area) {
-                    foreach (var (row, col) in area.Range.Cells()) yield return (resolve(row, col), true);
+                    foreach (var (row, col) in area.Range.Cells()) yield return (resolve(row, col), area);
                 }
                 else {
-                    var value = Evaluate(argument);
-                    if (argument is Reference) value = value.AsNumber(true);
-                    yield return (value, false);
+                    yield return (Evaluate(argument), argument);
                 }
             }
         }
 
         private FormulaValue Aggregate(Call call) {
             var numbers = new List<double>();
-            foreach (var (value, inRange) in Values(call)) {
+            foreach (var (value, source) in Values(call)) {
                 if (value.IsError) return value;
-                if (inRange && value.Kind != ValueKind.Number) continue;
-                var numeric = value.AsNumber(false);
+                if (source is Area && value.Kind != ValueKind.Number) continue;
+                var numeric = value.AsNumber(source is Reference);
                 if (numeric.IsError) return numeric;
                 numbers.Add(numeric.Number);
             }

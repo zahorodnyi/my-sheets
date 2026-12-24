@@ -133,7 +133,10 @@ internal sealed partial class FormulaParser {
         }
         ExpectClose();
         bool valid = name switch {
-            "SUM" or "AVERAGE" or "MIN" or "MAX" or "MEDIAN" => args.Count >= 1,
+            "SUM" or "AVERAGE" or "MIN" or "MAX" or "MEDIAN" or "AND" or "OR" => args.Count >= 1,
+            "IF" => args.Count is 2 or 3 && !args.Any(a => a is Area),
+            "IFERROR" or "ROUND" or "MOD" => args.Count == 2 && !args.Any(a => a is Area),
+            "NOT" or "ABS" or "SQRT" => args.Count == 1 && args[0] is not Area,
             _ => false
         };
         if (!valid) throw new FormatException("Invalid function or arguments.");
