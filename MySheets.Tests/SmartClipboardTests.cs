@@ -7,6 +7,48 @@ public class SmartClipboardTests {
     private readonly SheetViewModel _sheet = new("Sheet");
 
     [Fact]
+    public void ClipboardOperationsWithoutASelectionLeaveA1Alone() {
+        _sheet.Worksheet.SetCell(0, 0, "original");
+        Assert.Null(_sheet.SelectedCell);
+        Assert.Empty(_sheet.CopySelection());
+        Assert.Empty(_sheet.CutSelection());
+        _sheet.PasteData("replacement");
+        Assert.Equal("original", _sheet.Rows[0].Cells[0].Expression);
+        Assert.False(_sheet.History.CanUndo);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OverlappingPasteUsesTheOriginalCellsAndStyles(bool cut) {
+        var cells = _sheet.Rows[0].Cells;
+        cells[0].Expression = "first";
+        cells[1].Expression = "=D1";
+        cells[1].IsBold = true;
+        cells[2].Expression = "old";
+        _sheet.StartSelection(0, 0);
+        _sheet.UpdateSelection(0, 1);
+        string text = cut ? _sheet.CutSelection() : _sheet.CopySelection();
+        _sheet.StartSelection(0, 1);
+        _sheet.PasteData(text);
+
+        Assert.Equal(cut ? "" : "first", cells[0].Expression);
+        Assert.Equal("first", cells[1].Expression);
+        Assert.False(cells[1].IsBold);
+        Assert.Equal(cut ? "=D1" : "=E1", cells[2].Expression);
+        Assert.True(cells[2].IsBold);
+
+        _sheet.Undo();
+        Assert.Equal(cut ? "" : "=D1", cells[1].Expression);
+        Assert.Equal("old", cells[2].Expression);
+        Assert.False(cells[2].IsBold);
+        if (cut) _sheet.Undo();
+        Assert.Equal("first", cells[0].Expression);
+        Assert.Equal("=D1", cells[1].Expression);
+        Assert.True(cells[1].IsBold);
+    }
+
+    [Fact]
     public void CopyShiftsFromTopLeftOfReversedSelectionAndPastesAcrossSheets() {
         var cell = _sheet.Rows[0].Cells[1];
         cell.Expression = "=A1+$A1+A$1+$A$1";

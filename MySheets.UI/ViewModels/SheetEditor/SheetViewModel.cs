@@ -458,12 +458,13 @@ public partial class SheetViewModel : ObservableObject
         return Worksheet.IsFormulaValid(formula);
     }
 
-    public string CopySelection() =>
-        IsInGrid(_anchorRow, _anchorCol) ? SheetClipboard.Copy(this, Selection) : string.Empty;
+    private bool HasSelection => SelectedCell != null && IsInGrid(_anchorRow, _anchorCol);
+
+    public string CopySelection() => HasSelection ? SheetClipboard.Copy(this, Selection) : string.Empty;
 
     public string CutSelection()
     {
-        if (SelectedCell == null) return string.Empty;
+        if (!HasSelection) return string.Empty;
         string text = SheetClipboard.Copy(this, Selection, cut: true);
         var empty = new CellSnapshot();
         History.StartGroup();
@@ -480,7 +481,7 @@ public partial class SheetViewModel : ObservableObject
 
     public void PasteData(string text)
     {
-        if (text == null || !IsInGrid(_anchorRow, _anchorCol))
+        if (text == null || !HasSelection)
         {
             return;
         }
