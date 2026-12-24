@@ -232,6 +232,22 @@ public partial class SheetViewModel : ObservableObject
         });
     }
 
+    // Paste and fill fit each affected row once, after all its cells have their new styles.
+    internal void ApplyCells(SelectionRange range, Action<CellViewModel> apply)
+    {
+        for (int r = range.StartRow; r <= range.EndRow; r++)
+        {
+            var row = Rows[r];
+            double maxSize = 0;
+            for (int c = range.StartCol; c <= range.EndCol; c++)
+            {
+                apply(row.Cells[c]);
+                maxSize = Math.Max(maxSize, row.Cells[c].FontSize);
+            }
+            FitRowHeight(row, maxSize);
+        }
+    }
+
     private void FitRowHeight(RowViewModel row, double newSize)
     {
         double oldHeight = row.Height;
@@ -440,9 +456,26 @@ public partial class SheetViewModel : ObservableObject
     public string CopySelection() =>
         IsInGrid(_anchorRow, _anchorCol) ? SheetClipboard.Copy(this, Selection) : string.Empty;
 
+    public string CutSelection()
+    {
+        if (SelectedCell == null) return string.Empty;
+        string text = SheetClipboard.Copy(this, Selection, cut: true);
+        var empty = new CellSnapshot();
+        History.StartGroup();
+        try
+        {
+            ApplyCells(Selection, cell => empty.Apply(cell, string.Empty));
+        }
+        finally
+        {
+            History.EndGroup();
+        }
+        return text;
+    }
+
     public void PasteData(string text)
     {
-        if (string.IsNullOrEmpty(text) || !IsInGrid(_anchorRow, _anchorCol))
+        if (text == null || !IsInGrid(_anchorRow, _anchorCol))
         {
             return;
         }
