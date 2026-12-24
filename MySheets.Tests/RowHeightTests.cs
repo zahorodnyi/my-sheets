@@ -1,0 +1,108 @@
+using MySheets.UI.ViewModels.SheetEditor;
+
+namespace MySheets.Tests;
+
+public class RowHeightTests {
+    private const double DefaultHeight = 25;
+
+    [Fact]
+    public void UndoAndRedoRestoreFontSizeRowHeightAndSelectionTogether() {
+        var sheet = new SheetViewModel("Sheet");
+        sheet.StartSelection(0, 0);
+        sheet.UpdateSelection(1, 1);
+
+        sheet.SetFontSizeForSelection(30);
+        AssertRows(30, HeightFor(30));
+
+        sheet.Undo();
+        AssertRows(12, DefaultHeight);
+        Assert.False(sheet.History.CanUndo);
+
+        sheet.Redo();
+        AssertRows(30, HeightFor(30));
+
+        void AssertRows(double fontSize, double height) {
+            Assert.All(sheet.Rows.Take(2), row => {
+                Assert.Equal(fontSize, row.Cells[0].FontSize);
+                Assert.Equal(height, row.Height);
+            });
+            Assert.Equal(2 * height, sheet.SelectionHeight);
+        }
+    }
+
+    [Fact]
+    public void UndoMovesASelectionBelowTheResizedRow() {
+        var sheet = new SheetViewModel("Sheet");
+        SetFontSize(sheet, 0, 0, 30);
+        sheet.StartSelection(1, 0);
+        Assert.Equal(HeightFor(30), sheet.SelectionY);
+
+        sheet.Undo();
+        Assert.Equal(DefaultHeight, sheet.SelectionY);
+
+        sheet.Redo();
+        Assert.Equal(HeightFor(30), sheet.SelectionY);
+    }
+
+    [Fact]
+    public void RowKeepsTheHeightItsLargestFontNeeds() {
+        var sheet = new SheetViewModel("Sheet");
+        var row = sheet.Rows[0];
+        SetFontSize(sheet, 0, 0, 30);
+        SetFontSize(sheet, 0, 1, 30);
+
+        SetFontSize(sheet, 0, 0, 12);
+        Assert.Equal(HeightFor(30), row.Height);
+
+        SetFontSize(sheet, 0, 1, 20);
+        Assert.Equal(HeightFor(20), row.Height);
+
+        SetFontSize(sheet, 0, 1, 12);
+        Assert.Equal(DefaultHeight, row.Height);
+
+        sheet.Undo();
+        Assert.Equal(HeightFor(20), row.Height);
+        sheet.Undo();
+        Assert.Equal(HeightFor(30), row.Height);
+    }
+
+    [Fact]
+    public void ManualRowHeightGrowsButNeverShrinks() {
+        var sheet = new SheetViewModel("Sheet");
+        var row = sheet.Rows[0];
+        row.Height = 35;
+        row.IsHeightManual = true;
+
+        SetFontSize(sheet, 0, 0, 20);
+        Assert.Equal(35, row.Height);
+
+        SetFontSize(sheet, 0, 0, 30);
+        Assert.Equal(HeightFor(30), row.Height);
+
+        sheet.Undo();
+        Assert.Equal(35, row.Height);
+    }
+
+    [Fact]
+    public void UndoAndRedoKeepAHeightTheUserSetAfterwards() {
+        var sheet = new SheetViewModel("Sheet");
+        var row = sheet.Rows[0];
+        SetFontSize(sheet, 0, 0, 30);
+        row.Height = 100;
+        row.IsHeightManual = true;
+
+        sheet.Undo();
+        Assert.Equal(12, row.Cells[0].FontSize);
+        Assert.Equal(100, row.Height);
+
+        sheet.Redo();
+        Assert.Equal(100, row.Height);
+    }
+
+    private static double HeightFor(double fontSize) => fontSize * 1.4;
+
+    private static void SetFontSize(SheetViewModel sheet, int row, int col, double size) {
+        sheet.StartSelection(row, col);
+        sheet.SetFontSizeForSelection(size);
+    }
+}

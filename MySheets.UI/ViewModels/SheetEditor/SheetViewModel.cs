@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
 using System.Globalization;
+using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using MySheets.Core.Common;
@@ -11,6 +12,9 @@ namespace MySheets.UI.ViewModels.SheetEditor;
 
 public partial class SheetViewModel : ObservableObject
 {
+    private const double DefaultRowHeight = 25;
+    private const double RowHeightPerFontSize = 1.4;
+
     private SelectionRange Selection => SelectionRange.Between(_anchorRow, _anchorCol, _currentRow, _currentCol);
 
     public Worksheet Worksheet { get; }
@@ -19,6 +23,8 @@ public partial class SheetViewModel : ObservableObject
     public event Action? BordersChanged;
 
     internal void NotifyBordersChanged() => BordersChanged?.Invoke();
+
+    internal event EventHandler? SelectionGeometryUpdated;
 
     private int _anchorRow;
     private int _anchorCol;
@@ -68,6 +74,8 @@ public partial class SheetViewModel : ObservableObject
         {
             UndoCommand.NotifyCanExecuteChanged();
             RedoCommand.NotifyCanExecuteChanged();
+            // Recorded edits, undo and redo can all change row heights.
+            UpdateSelectionGeometry();
         };
     }
 
@@ -204,14 +212,34 @@ public partial class SheetViewModel : ObservableObject
         ApplyToSelection(cell =>
         {
             cell.FontSize = newSize;
-            if (cell.Col != range.EndCol)
+            if (cell.Col == range.EndCol)
             {
-                return;
+                FitRowHeight(Rows[cell.Row], newSize);
             }
-            var row = Rows[cell.Row];
-            row.Height = Math.Max(row.IsHeightManual ? row.Height : 25, newSize * 1.4);
         });
-        UpdateSelectionGeometry();
+    }
+
+    private void FitRowHeight(RowViewModel row, double newSize)
+    {
+        double oldHeight = row.Height;
+        double newHeight = row.IsHeightManual
+            ? Math.Max(oldHeight, newSize * RowHeightPerFontSize)
+            : Math.Max(DefaultRowHeight, row.Cells.Max(cell => cell.FontSize) * RowHeightPerFontSize);
+        if (newHeight == oldHeight)
+        {
+            return;
+        }
+
+        History.Execute(new CellStyleAction<double>(oldHeight, newHeight, height =>
+        {
+            // Dragging a row header is not recorded, so keep a height the user set after this edit.
+            double replacedHeight = height == newHeight ? oldHeight : newHeight;
+            if (row.Height == replacedHeight)
+            {
+                row.Height = height;
+            }
+        }));
+        row.Height = newHeight;
     }
 
     public void ApplyBorderSelection(string mode)
@@ -272,6 +300,7 @@ public partial class SheetViewModel : ObservableObject
             return;
         }
         (SelectionX, SelectionY, SelectionWidth, SelectionHeight) = GetGeometry(Selection);
+        SelectionGeometryUpdated?.Invoke(this, EventArgs.Empty);
     }
 
     private (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)
