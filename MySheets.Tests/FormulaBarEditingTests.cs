@@ -32,7 +32,10 @@ public sealed class FormulaBarEditingTests : IDisposable {
         Settle();
     }
 
-    public void Dispose() => _window.Close();
+    public void Dispose() {
+        _window.DataContext = null;
+        _window.Close();
+    }
 
     private SheetViewModel Sheet => _viewModel.ActiveSheet!;
     private CellViewModel A1 => Sheet.Rows[0].Cells[0];
@@ -185,7 +188,7 @@ public sealed class FormulaBarEditingTests : IDisposable {
         StartInvalidEdit(false);
         Press(PhysicalKey.Enter);
         Assert.True(IsErrorVisible);
-        _viewModel.CloseSheet(Sheet);
+        Assert.True(_viewModel.CloseSheetAsync(Sheet).IsCompletedSuccessfully);
         Settle();
         Assert.False(IsErrorVisible);
     }
@@ -329,7 +332,10 @@ public sealed class FormulaBarEditingTests : IDisposable {
         _viewModel.ActiveSheet = first;
         Settle();
         Assert.Equal("5", FormulaBar.Text);
-        _viewModel.Sheets.ToList().ForEach(_viewModel.CloseSheet);
+        foreach (var sheet in _viewModel.Sheets.ToList()) {
+            sheet.HasUnsavedChanges = false;
+            Assert.True(_viewModel.CloseSheetAsync(sheet).IsCompletedSuccessfully);
+        }
         Settle();
         Assert.True(string.IsNullOrEmpty(FormulaBar.Text));
     }

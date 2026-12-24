@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Layout;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -23,6 +24,9 @@ public partial class MainWindowViewModel : ObservableObject
     private readonly FileService _fileService;
     private int _untitledCount = 1;
     private CellViewModel? _observedCell;
+    private bool _isConfirmingClose;
+
+    public IUnsavedChangesDialogs? Dialogs { get; set; }
 
     public ObservableCollection<SheetViewModel> Sheets { get; } = new();
 
@@ -116,13 +120,86 @@ public partial class MainWindowViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void CloseSheet(SheetViewModel sheet)
+    public async Task CloseSheetAsync(SheetViewModel sheet)
     {
-        if (sheet == null)
+        var previousSheet = ActiveSheet;
+        if (sheet == null || !await ConfirmCloseAsync([sheet]))
         {
             return;
         }
 
+        RemoveSheet(sheet);
+        if (previousSheet != null && Sheets.Contains(previousSheet))
+        {
+            ActiveSheet = previousSheet;
+        }
+    }
+
+    /// <summary>Asks about every sheet with unsaved changes. Returns false if any of them must stay open.</summary>
+    public Task<bool> ConfirmCloseAllAsync() => ConfirmCloseAsync(Sheets.ToList());
+
+    private async Task<bool> ConfirmCloseAsync(IReadOnlyCollection<SheetViewModel> sheets)
+    {
+        if (_isConfirmingClose)
+        {
+            return false;
+        }
+
+        _isConfirmingClose = true;
+        try
+        {
+            foreach (var sheet in sheets.Where(sheet => sheet.HasUnsavedChanges))
+            {
+                // Show the sheet the question is about.
+                ActiveSheet = sheet;
+                if (!await SaveOrDiscardAsync(sheet))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+        finally
+        {
+            _isConfirmingClose = false;
+        }
+    }
+
+    private async Task<bool> SaveOrDiscardAsync(SheetViewModel sheet)
+    {
+        if (Dialogs == null)
+        {
+            return false;
+        }
+
+        string? saveError = null;
+        while (true)
+        {
+            var choice = await Dialogs.AskToSaveAsync(sheet, saveError);
+            if (choice != UnsavedChangesChoice.Save)
+            {
+                return choice == UnsavedChangesChoice.Discard;
+            }
+
+            try
+            {
+                var path = string.IsNullOrEmpty(sheet.FilePath) ? await Dialogs.PickSavePathAsync(sheet) : sheet.FilePath;
+                if (path == null)
+                {
+                    return false;
+                }
+                SaveSheet(sheet, path);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                saveError = ex.Message;
+            }
+        }
+    }
+
+    private void RemoveSheet(SheetViewModel sheet)
+    {
         int index = Sheets.IndexOf(sheet);
         if (index == -1)
         {
@@ -277,29 +354,33 @@ public partial class MainWindowViewModel : ObservableObject
 
     public void SaveData(string path)
     {
-        if (ActiveSheet == null)
+        if (ActiveSheet != null)
         {
-            return;
+            SaveSheet(ActiveSheet, path);
         }
+    }
 
+    public void SaveSheet(SheetViewModel sheet, string path)
+    {
         var rowHeights = new Dictionary<int, double>();
-        for (int i = 0; i < ActiveSheet.Rows.Count; i++)
+        for (int i = 0; i < sheet.Rows.Count; i++)
         {
-            rowHeights[i] = ActiveSheet.Rows[i].Height;
+            rowHeights[i] = sheet.Rows[i].Height;
         }
 
         var colWidths = new Dictionary<int, double>();
-        for (int i = 0; i < ActiveSheet.ColumnHeaders.Count; i++)
+        for (int i = 0; i < sheet.ColumnHeaders.Count; i++)
         {
-            colWidths[i] = ActiveSheet.ColumnHeaders[i].Width;
+            colWidths[i] = sheet.ColumnHeaders[i].Width;
         }
 
         // The worksheet name only identifies a sheet within the file it was loaded from.
-        var worksheetName = IsSameFile(path, ActiveSheet.FilePath) ? ActiveSheet.WorksheetName : null;
-        ActiveSheet.WorksheetName = _fileService.Save(path, ActiveSheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
+        var worksheetName = IsSameFile(path, sheet.FilePath) ? sheet.WorksheetName : null;
+        sheet.WorksheetName = _fileService.Save(path, sheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
 
-        ActiveSheet.FilePath = path;
-        ActiveSheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
+        sheet.FilePath = path;
+        sheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
+        sheet.HasUnsavedChanges = false;
     }
 
     private static bool IsSameFile(string path, string? other) =>
@@ -358,6 +439,7 @@ public partial class MainWindowViewModel : ObservableObject
 
         newSheet.FilePath = path;
         newSheet.WorksheetName = sheetDto.SheetName;
+        newSheet.HasUnsavedChanges = false;
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
     }

@@ -449,6 +449,9 @@
                                     <Button DockPanel.Dock="Right" Classes="close" Content="✕"
                                             Command="{Binding DataContext.CloseSheetCommand, ElementName=RootWindow}"
                                             CommandParameter="{Binding}"/>
+                                    <TextBlock DockPanel.Dock="Right" Text="•" IsVisible="{Binding HasUnsavedChanges}"
+                                               ToolTip.Tip="Unsaved changes"
+                                               VerticalAlignment="Center" Margin="5,0,0,0"/>
                                     <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
                                 </DockPanel>
                             </DataTemplate>

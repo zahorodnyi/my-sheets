@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -33,6 +34,7 @@ public partial class SheetViewModel : ObservableObject
 
     [ObservableProperty] private string _name;
     [ObservableProperty] private string? _filePath;
+    [ObservableProperty] private bool _hasUnsavedChanges;
 
     /// <summary>Worksheet inside the .xlsx file at <see cref="FilePath"/> that this sheet is stored in.</summary>
     public string? WorksheetName { get; set; }
@@ -76,7 +78,10 @@ public partial class SheetViewModel : ObservableObject
             RedoCommand.NotifyCanExecuteChanged();
             // Recorded edits, undo and redo can all change row heights.
             UpdateSelectionGeometry();
+            // Raised for every recorded cell or style edit, and for undo and redo.
+            HasUnsavedChanges = true;
         };
+        HasUnsavedChanges = false;
     }
 
     [RelayCommand(CanExecute = nameof(CanUndo))]
@@ -87,6 +92,14 @@ public partial class SheetViewModel : ObservableObject
 
     private bool CanUndo() => History.CanUndo;
     private bool CanRedo() => History.CanRedo;
+
+    private void OnSizeChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(RowViewModel.Height) or nameof(ColumnViewModel.Width))
+        {
+            HasUnsavedChanges = true;
+        }
+    }
 
     private void OnCellStateChanged(int row, int col)
     {
@@ -365,7 +378,10 @@ public partial class SheetViewModel : ObservableObject
             var cellModel = Worksheet.GetCell(rowIndex, c);
             rowCells.Add(new CellViewModel(cellModel, Worksheet, ColumnHeaders[c], this));
         }
-        Rows.Add(new RowViewModel(rowCells, rowIndex + 1));
+        var newRow = new RowViewModel(rowCells, rowIndex + 1);
+        newRow.PropertyChanged += OnSizeChanged;
+        Rows.Add(newRow);
+        HasUnsavedChanges = true;
     }
 
     [RelayCommand]
@@ -377,6 +393,7 @@ public partial class SheetViewModel : ObservableObject
         }
         Rows.RemoveAt(Rows.Count - 1);
         Worksheet.RemoveRow(Rows.Count);
+        HasUnsavedChanges = true;
         RestoreSelection();
     }
 
@@ -385,12 +402,14 @@ public partial class SheetViewModel : ObservableObject
     {
         int colIndex = ColumnHeaders.Count;
         var newColumn = new ColumnViewModel(CellReferenceUtility.GetColumnName(colIndex));
+        newColumn.PropertyChanged += OnSizeChanged;
         ColumnHeaders.Add(newColumn);
         for (int r = 0; r < Rows.Count; r++)
         {
             var cellModel = Worksheet.GetCell(r, colIndex);
             Rows[r].Cells.Add(new CellViewModel(cellModel, Worksheet, newColumn, this));
         }
+        HasUnsavedChanges = true;
     }
 
     [RelayCommand]
@@ -408,6 +427,7 @@ public partial class SheetViewModel : ObservableObject
                 }
             }
             Worksheet.RemoveColumn(lastColIndex);
+            HasUnsavedChanges = true;
             RestoreSelection();
         }
     }

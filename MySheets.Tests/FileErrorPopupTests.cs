@@ -36,6 +36,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     private SheetView View => _window.GetVisualDescendants().OfType<SheetView>().Single();
 
     public void Dispose() {
+        _window.DataContext = null;
         _window.Close();
         Directory.Delete(_directory, recursive: true);
     }
@@ -135,7 +136,7 @@ public sealed class FileErrorPopupTests : IDisposable {
 
     [AvaloniaFact]
     public void DismissWorksWhenEverySheetIsClosed() {
-        _viewModel.CloseSheet(_viewModel.ActiveSheet!);
+        Assert.True(_viewModel.CloseSheetAsync(_viewModel.ActiveSheet!).IsCompletedSuccessfully);
         Settle();
         Open("broken.json", "{");
         Assert.True(OkButton.IsFocused);

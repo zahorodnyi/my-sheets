@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -10,16 +11,71 @@ using Avalonia.Platform.Storage;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MySheets.UI.ViewModels;
+using MySheets.UI.ViewModels.SheetEditor;
 
 namespace MySheets.UI.Views;
 
-public partial class MainWindow : Window
+public partial class MainWindow : Window, IUnsavedChangesDialogs
 {
+    private bool _isCloseConfirmed;
+
     internal TextBox FormulaBarControl => FormulaBar;
 
     public MainWindow()
     {
         InitializeComponent();
+    }
+
+    protected override void OnDataContextChanged(EventArgs e)
+    {
+        base.OnDataContextChanged(e);
+        if (DataContext is MainWindowViewModel vm)
+        {
+            vm.Dialogs = this;
+        }
+    }
+
+    protected override async void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (e.Cancel || _isCloseConfirmed || DataContext is not MainWindowViewModel vm)
+        {
+            return;
+        }
+
+        // Taking focus from the cell editor commits the edit in progress. An open dialog must keep its focus.
+        if (OwnedWindows.Count == 0)
+        {
+            this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault()?.Focus();
+        }
+        if (!vm.Sheets.Any(sheet => sheet.HasUnsavedChanges))
+        {
+            return;
+        }
+
+        // The window cannot wait for the answer, so it stays open and closes again once confirmed.
+        e.Cancel = true;
+        try
+        {
+            if (await vm.ConfirmCloseAllAsync())
+            {
+                _isCloseConfirmed = true;
+                Close();
+            }
+        }
+        catch (Exception ex)
+        {
+            Debug.WriteLine(ex);
+        }
+    }
+
+    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+        return new UnsavedChangesDialog(sheet.Name, saveError).ShowDialog<UnsavedChangesChoice>(this);
     }
 
     private async void OnOpenFileClick(object? sender, RoutedEventArgs e)
@@ -94,23 +150,28 @@ public partial class MainWindow : Window
         }
     }
 
-    private async System.Threading.Tasks.Task SaveFileAs()
+    private async Task SaveFileAs()
+    {
+        if (DataContext is MainWindowViewModel { ActiveSheet: { } sheet } vm &&
+            await PickSavePathAsync(sheet) is { } path)
+        {
+            vm.SaveSheet(sheet, path);
+        }
+    }
+
+    public async Task<string?> PickSavePathAsync(SheetViewModel sheet)
     {
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
         {
             Title = "Save Spreadsheet",
             DefaultExtension = "json",
-            SuggestedFileName = DataContext is MainWindowViewModel vm && vm.ActiveSheet != null ? vm.ActiveSheet.Name : "Sheet1",
+            SuggestedFileName = sheet.Name,
             FileTypeChoices = new[] {
                 new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } },
                 new FilePickerFileType("Excel Workbook") { Patterns = new[] { "*.xlsx" } }
             }
         });
-
-        if (file != null && DataContext is MainWindowViewModel vm2)
-        {
-            vm2.SaveData(file.Path.LocalPath);
-        }
+        return file?.Path.LocalPath;
     }
 
     private void ShowOpenError(Exception ex) =>
