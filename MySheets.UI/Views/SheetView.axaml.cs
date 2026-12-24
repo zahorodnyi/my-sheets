@@ -284,6 +284,7 @@ public partial class SheetView : UserControl
                     vm.StartSelection(nextRow, _anchorColIndex);
                     _anchorRowIndex = nextRow;
                     UpdateActiveCellVisual(vm);
+                    EnsureCellVisible(nextRow, _anchorColIndex, vm);
                 }
             }
             else
@@ -447,6 +448,7 @@ public partial class SheetView : UserControl
                     return;
             }
             vm.StartSelection(row, col);
+            EnsureCellVisible(row, col, vm);
             e.Handled = true;
         }
     }
@@ -818,6 +820,29 @@ public partial class SheetView : UserControl
         ActiveCellBorder.Width = rect.Width;
         ActiveCellBorder.Height = rect.Height;
         ActiveCellBorder.IsVisible = true;
+    }
+
+    private void EnsureCellVisible(int row, int col, SheetViewModel vm)
+    {
+        var viewport = MainScrollViewer.Viewport;
+        if (viewport.Width <= 0 || viewport.Height <= 0)
+        {
+            return;
+        }
+        MainScrollViewer.Offset = GetOffsetToReveal(
+            GetCellRect(row, col, vm), MainScrollViewer.Offset, viewport, MainScrollViewer.Extent);
+    }
+
+    /// <summary>Returns the offset closest to <paramref name="offset"/> that shows the whole cell.</summary>
+    public static Vector GetOffsetToReveal(Rect cell, Vector offset, Size viewport, Size extent)
+    {
+        return new Vector(
+            Reveal(cell.Left, cell.Right, offset.X, viewport.Width, extent.Width),
+            Reveal(cell.Top, cell.Bottom, offset.Y, viewport.Height, extent.Height));
+
+        // The outer Min makes a cell larger than the viewport align to its start.
+        static double Reveal(double start, double end, double current, double viewport, double extent) =>
+            Math.Clamp(Math.Min(start, Math.Max(current, end - viewport)), 0, Math.Max(0, extent - viewport));
     }
 
     private Rect GetCellRect(int rowIdx, int colIdx, SheetViewModel vm)
