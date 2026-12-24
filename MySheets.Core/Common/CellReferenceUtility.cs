@@ -67,24 +67,8 @@ public static partial class CellReferenceUtility {
         }
     }
 
-    public static IEnumerable<(int Row, int Col)> ParseRange(string rangeExpression) {
-        var parts = rangeExpression.Split(':');
-        if (parts.Length != 2) throw new ArgumentException("Invalid range format");
-
-        var start = ParseReference(parts[0]);
-        var end = ParseReference(parts[1]);
-
-        int r1 = Math.Min(start.Row, end.Row);
-        int r2 = Math.Max(start.Row, end.Row);
-        int c1 = Math.Min(start.Col, end.Col);
-        int c2 = Math.Max(start.Col, end.Col);
-
-        for (int r = r1; r <= r2; r++) {
-            for (long c = c1; c <= c2; c++) {
-                yield return (r, (int)c);
-            }
-        }
-    }
+    public static IEnumerable<(int Row, int Col)> ParseRange(string rangeExpression) =>
+        CellRange.Parse(rangeExpression).Cells();
 
     public static string GetColumnName(int index) {
         ArgumentOutOfRangeException.ThrowIfNegative(index);

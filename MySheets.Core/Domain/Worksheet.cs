@@ -1,17 +1,11 @@
-using System.Globalization;
-using System.Text.RegularExpressions;
 using MySheets.Core.Calculation;
-using MySheets.Core.Common;
 
 namespace MySheets.Core.Domain;
 
-public partial class Worksheet {
+public class Worksheet {
     private readonly Dictionary<(int Row, int Col), Cell> _cells = new();
     // Only formulas whose edges were rejected need to be retried after edits.
     private readonly HashSet<Cell> _blocked = new();
-
-    [GeneratedRegex(@"\$?[A-Za-z]+\$?[1-9][0-9]*:\$?[A-Za-z]+\$?[1-9][0-9]*")]
-    private static partial Regex RangeRegex();
 
     private readonly FormulaEvaluator _evaluator = new();
 
@@ -73,25 +67,22 @@ public partial class Worksheet {
     }
 
     private void UpdateCellInternal(Cell cell) {
-        if (!_evaluator.IsValid(cell.Expression)) {
-            cell.Value = "#ERROR!";
+        var formula = FormulaParser.Parse(cell.Expression);
+        if (formula == null) {
+            cell.CalculationValue = FormulaValue.Error;
             return;
         }
 
-        var references = CellReferenceUtility.ExtractReferences(cell.Expression)
-            .Concat(RangeRegex().Matches(cell.Expression)
-                .SelectMany(match => CellReferenceUtility.ParseRange(match.Value)));
-
-        foreach (var (row, col) in references.Distinct()) {
+        foreach (var (row, col) in formula.References().Distinct()) {
             if (!DependencyGraph.TryAddDependency(cell.Row, cell.Col, row, col, out _)) {
                 DependencyGraph.ClearDependencies(cell.Row, cell.Col);
                 _blocked.Add(cell);
-                cell.Value = "#CYCLE!";
+                cell.CalculationValue = FormulaValue.Cycle;
                 return;
             }
         }
 
-        cell.Value = _evaluator.Evaluate(cell.Expression, GetCellValue);
+        cell.CalculationValue = FormulaEvaluator.Evaluate(formula, GetCellValue);
     }
 
     private void RecoverCyclicCells() {
@@ -127,23 +118,16 @@ public partial class Worksheet {
             foreach (var next in DependencyGraph.GetDependents(node.Row, node.Col)) {
                 if (--pending[next] != 0) continue;
                 var cell = _cells[next];
-                cell.Value = _evaluator.Evaluate(cell.Expression, GetCellValue);
+                cell.CalculationValue = FormulaParser.Parse(cell.Expression) is { } formula
+                    ? FormulaEvaluator.Evaluate(formula, GetCellValue) : FormulaValue.Error;
                 CellStateChanged?.Invoke(cell.Row, cell.Col);
                 queue.Enqueue(next);
             }
         }
     }
 
-    private object? GetCellValue(string cellReference) {
-        if (!_cells.TryGetValue(CellReferenceUtility.ParseReference(cellReference), out var cell)) return null;
-        return cell.Value switch {
-            "#CYCLE!" or "#ERROR!" => cell.Value,
-            double number => number,
-            int integer => (double)integer,
-            string text when double.TryParse(text, NumberStyles.Any, CultureInfo.InvariantCulture, out var number) => number,
-            _ => null
-        };
-    }
+    private FormulaValue GetCellValue(int row, int col) =>
+        _cells.TryGetValue((row, col), out var cell) ? cell.CalculationValue : default;
 
     public int ActiveCellCount => _cells.Count;
 }
