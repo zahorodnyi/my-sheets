@@ -16,7 +16,8 @@ public partial class SheetViewModel : ObservableObject
     private const double DefaultRowHeight = 25;
     private const double RowHeightPerFontSize = 1.4;
 
-    private SelectionRange Selection => SelectionRange.Between(_anchorRow, _anchorCol, _currentRow, _currentCol);
+    internal SelectionRange Selection => SelectionRange.Between(_anchorRow, _anchorCol, _currentRow, _currentCol);
+    internal (int Row, int Col) SelectionEnd => (_currentRow, _currentCol);
 
     public Worksheet Worksheet { get; }
     public UndoRedoManager History { get; }
@@ -98,6 +99,7 @@ public partial class SheetViewModel : ObservableObject
         if (e.PropertyName is nameof(RowViewModel.Height) or nameof(ColumnViewModel.Width))
         {
             HasUnsavedChanges = true;
+            UpdateSelectionGeometry();
         }
     }
 
@@ -332,7 +334,7 @@ public partial class SheetViewModel : ObservableObject
         SelectionGeometryUpdated?.Invoke(this, EventArgs.Empty);
     }
 
-    private (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)
+    internal (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)
     {
         var (startR, endR, startC, endC) = range;
         double x = 0;
