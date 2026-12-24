@@ -84,6 +84,7 @@ public class CurrentFontSizeTests {
         main.ActiveSheet.Redo();
         Dispatcher.UIThread.RunJobs();
         Assert.Equal("30", toolbar.Text);
+        window.DataContext = null;
         window.Close();
     }
 
