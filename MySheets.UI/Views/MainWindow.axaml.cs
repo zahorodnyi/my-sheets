@@ -1,11 +1,13 @@
 using System;
 using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MySheets.UI.ViewModels;
 
@@ -35,14 +37,26 @@ public partial class MainWindow : Window
                 }
             });
 
-            if (files.Count >= 1 && DataContext is MainWindowViewModel vm)
+            if (files.Count >= 1)
             {
-                vm.LoadData(files[0].Path.LocalPath);
+                OpenFile(files[0].Path.LocalPath);
             }
         }
         catch (Exception ex)
         {
-            Debug.WriteLine(ex);
+            ShowOpenError(ex);
+        }
+    }
+
+    public void OpenFile(string path)
+    {
+        try
+        {
+            (DataContext as MainWindowViewModel)?.LoadData(path);
+        }
+        catch (Exception ex)
+        {
+            ShowOpenError(ex);
         }
     }
 
@@ -54,7 +68,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Debug.WriteLine(ex);
+            ShowSaveError(ex);
         }
     }
 
@@ -76,7 +90,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex)
         {
-            Debug.WriteLine(ex);
+            ShowSaveError(ex);
         }
     }
 
@@ -97,6 +111,47 @@ public partial class MainWindow : Window
         {
             vm2.SaveData(file.Path.LocalPath);
         }
+    }
+
+    private void ShowOpenError(Exception ex) =>
+        ShowFileError("Couldn't open the file", ex, "The file is damaged or isn't a supported spreadsheet.");
+
+    private void ShowSaveError(Exception ex) =>
+        ShowFileError("Couldn't save the file", ex, "The spreadsheet couldn't be written. Try a different name or location.");
+
+    private void ShowFileError(string title, Exception ex, string fallbackMessage)
+    {
+        Debug.WriteLine(ex);
+
+        FileErrorTitle.Text = $"⚠️ {title}";
+        FileErrorMessage.Text = ex switch
+        {
+            SheetTooLargeException => ex.Message,
+            UnauthorizedAccessException => "You don't have permission to use this file or folder.",
+            FileNotFoundException or DirectoryNotFoundException =>
+                "The file or folder can't be found. It may have been moved or deleted.",
+            IOException => "The file can't be accessed. It may be open in another program, or the disk may be full or disconnected.",
+            _ => fallbackMessage
+        };
+        FileErrorPopup.IsVisible = true;
+
+        // The File menu takes focus back while it closes, so wait until it has finished.
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (FileErrorPopup.IsVisible)
+            {
+                FileErrorOkButton.Focus();
+            }
+        });
+    }
+
+    private void OnFileErrorOkClick(object? sender, RoutedEventArgs e)
+    {
+        FileErrorPopup.IsVisible = false;
+
+        // Return to the sheet: the File menu that had focus is already closed.
+        var sheetView = this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
+        (sheetView ?? (InputElement)this).Focus();
     }
 
     private void OnInsertFunctionClick(object? sender, RoutedEventArgs e)
