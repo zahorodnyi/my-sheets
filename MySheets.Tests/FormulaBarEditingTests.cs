@@ -261,6 +261,34 @@ public sealed class FormulaBarEditingTests : IDisposable {
     }
 
     [AvaloniaFact]
+    public void NumberFormatToolsUpdateCellTextAndLeaveTheFormulaBarIntact() {
+        Button Tool(string tip) => _window.GetVisualDescendants().OfType<Button>()
+            .Single(button => Equals(ToolTip.GetTip(button), tip));
+
+        Commit("=15/100");
+        var display = View.GetVisualDescendants().OfType<TextBlock>().Single(text => text.DataContext == A1);
+        Assert.Equal("0.15", display.Text);
+        Click(Tool("Format as percent"));
+        Assert.Equal("15%", display.Text);
+        Click(Tool("Increase decimal places"));
+        Assert.Equal("15.0%", display.Text);
+        Click(Tool("Decrease decimal places"));
+        Assert.Equal("15%", display.Text);
+
+        var formats = Tool("Number format");
+        Click(formats);
+        var menu = Assert.IsType<MenuFlyout>(formats.Flyout);
+        var currency = menu.Items.OfType<MenuItem>().Single(item => Equals(item.CommandParameter, "$#,##0.00"));
+        Focus(currency);
+        Press(PhysicalKey.Enter);
+        Assert.Equal("$0.15", display.Text);
+        Assert.Equal("=15/100", FormulaBar.Text);
+        Sheet.Undo();
+        Settle();
+        Assert.Equal("15%", display.Text);
+    }
+
+    [AvaloniaFact]
     public void FunctionsMenuOffersEverySupportedFunction() {
         var flyout = Assert.IsType<MenuFlyout>(FunctionsButton.Flyout);
         string[] expected = [

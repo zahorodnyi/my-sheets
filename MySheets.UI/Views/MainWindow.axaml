@@ -166,7 +166,7 @@
             </Border>
 
             <Border Background="#F3F6FC" Padding="15,6" BorderBrush="#E0E0E0" BorderThickness="0,1,0,0">
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="20">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Spacing="8">
 
                     <StackPanel Orientation="Horizontal" Spacing="5">
                         <Button Classes="tool" ToolTip.Tip="Undo" Command="{Binding ActiveSheet.UndoCommand}">
@@ -176,6 +176,35 @@
                         <Button Classes="tool" ToolTip.Tip="Redo" Command="{Binding ActiveSheet.RedoCommand}">
                             <PathIcon Data="M18.4,10.6C16.55,9,14.15,8,11.5,8c-4.65,0-8.58,3.03-9.96,7.22L3.9,16c1.05-3.19,4.05-5.5,7.6-5.5c1.95,0,3.73,0.72,5.12,1.88L13,16h9V7L18.4,10.6z"
                                       Width="14" Height="14" Foreground="#444444"/>
+                        </Button>
+                    </StackPanel>
+
+                    <Border Classes="separator"/>
+
+                    <StackPanel Orientation="Horizontal" Spacing="2">
+                        <Button Classes="tool" Content="%" ToolTip.Tip="Format as percent"
+                                Command="{Binding ApplyNumberFormatCommand}" CommandParameter="0%"/>
+                        <Button Classes="tool" Content=".0" ToolTip.Tip="Decrease decimal places"
+                                Command="{Binding DecreaseDecimalsCommand}"/>
+                        <Button Classes="tool" Content=".00" ToolTip.Tip="Increase decimal places"
+                                Command="{Binding IncreaseDecimalsCommand}"/>
+                        <Button Classes="tool" Content="123 ▾" ToolTip.Tip="Number format">
+                            <Button.Flyout>
+                                <MenuFlyout>
+                                    <MenuItem Header="General" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="General"/>
+                                    <MenuItem Header="Number" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="0.00"/>
+                                    <MenuItem Header="Thousands" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="#,##0.00"/>
+                                    <MenuItem Header="Percent" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="0.00%"/>
+                                    <Separator/>
+                                    <MenuItem Header="Currency ($ USD)" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="$#,##0.00"/>
+                                    <MenuItem Header="Currency (€ EUR)" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="€#,##0.00"/>
+                                    <MenuItem Header="Currency (₴ UAH)" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="₴#,##0.00"/>
+                                    <Separator/>
+                                    <MenuItem Header="Date (yyyy-MM-dd)" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="yyyy-MM-dd"/>
+                                    <MenuItem Header="Date (dd/MM/yyyy)" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="dd/MM/yyyy"/>
+                                    <MenuItem Header="Date (MM/dd/yyyy)" Command="{Binding ApplyNumberFormatCommand}" CommandParameter="MM/dd/yyyy"/>
+                                </MenuFlyout>
+                            </Button.Flyout>
                         </Button>
                     </StackPanel>
 
