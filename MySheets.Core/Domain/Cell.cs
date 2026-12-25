@@ -49,6 +49,7 @@ public class Cell {
         }
         set => _value = value;
     }
+    public string NumberFormat { get; set; } = CellDefaults.NumberFormat;
     public double FontSize { get; set; } = CellDefaults.FontSize;
     public bool IsBold { get; set; }
     public bool IsItalic { get; set; }
