@@ -18,6 +18,7 @@ namespace MySheets.UI.Views;
 public partial class MainWindow : Window, IUnsavedChangesDialogs
 {
     private bool _isCloseConfirmed;
+    public bool ConfirmsWholeWorkbook => true;
 
     internal TextBox FormulaBarControl => FormulaBar;
     internal bool IsSheetBlocked => FileErrorPopup.IsVisible || OwnedWindows.Count > 0;
@@ -55,7 +56,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         {
             SheetView?.Focus();
         }
-        if (!vm.Sheets.Any(sheet => sheet.HasUnsavedChanges))
+        if (!vm.HasUnsavedChanges)
         {
             return;
         }
@@ -82,7 +83,8 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         {
             WindowState = WindowState.Normal;
         }
-        var choice = new UnsavedChangesDialog(sheet.Name, saveError).ShowDialog<UnsavedChangesChoice>(this);
+        var file = Path.GetFileName((DataContext as MainWindowViewModel)?.WorkbookFilePath) ?? "Untitled workbook";
+        var choice = new UnsavedChangesDialog(file, saveError).ShowDialog<UnsavedChangesChoice>(this);
         SheetView?.UpdateFillHandle();
         try
         {
@@ -93,6 +95,16 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
             // ShowDialog can complete before Avalonia removes the dialog from OwnedWindows.
             Dispatcher.UIThread.Post(() => SheetView?.UpdateFillHandle());
         }
+    }
+
+    private async void OnRenameSheet(object? sender, TappedEventArgs e)
+    {
+        if (sender is not Control { DataContext: SheetViewModel sheet } || DataContext is not MainWindowViewModel vm
+            || IsSheetBlocked || SheetView?.PrepareForSave() == false) return;
+
+        e.Handled = true;
+        var dialog = new RenameSheetDialog(sheet.Name, name => vm.RenameSheet(sheet, name));
+        await dialog.ShowDialog(this);
     }
 
     private async void OnOpenFileClick(object? sender, RoutedEventArgs e)
@@ -121,11 +133,13 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
     }
 
-    public void OpenFile(string path)
+    public async void OpenFile(string path)
     {
         try
         {
-            (DataContext as MainWindowViewModel)?.LoadData(path);
+            if (DataContext is not MainWindowViewModel vm || SheetView?.PrepareForSave() == false) return;
+            if (!File.Exists(path)) throw new FileNotFoundException();
+            if (await vm.ConfirmCloseAllAsync()) vm.LoadData(path);
         }
         catch (Exception ex)
         {
@@ -157,13 +171,13 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
         try
         {
-            if (!saveAs && !string.IsNullOrEmpty(sheet.FilePath))
+            if (!saveAs && !string.IsNullOrEmpty(vm.WorkbookFilePath ?? sheet.FilePath))
             {
                 vm.SaveCurrentSheetCommand.Execute(null);
             }
             else if (await (vm.Dialogs ?? this).PickSavePathAsync(sheet) is { } path)
             {
-                vm.SaveSheet(sheet, path);
+                vm.SaveData(path);
             }
         }
         catch (Exception ex)
@@ -178,7 +192,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         {
             Title = "Save Spreadsheet",
             DefaultExtension = "json",
-            SuggestedFileName = sheet.Name,
+            SuggestedFileName = Path.GetFileNameWithoutExtension((DataContext as MainWindowViewModel)?.WorkbookFilePath) ?? sheet.Name,
             FileTypeChoices = new[] {
                 new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } },
                 new FilePickerFileType("Excel Workbook") { Patterns = new[] { "*.xlsx" } }

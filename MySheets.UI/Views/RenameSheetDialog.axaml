@@ -1,0 +1,14 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="MySheets.UI.Views.RenameSheetDialog"
+        Title="Rename Sheet" Width="360" SizeToContent="Height"
+        CanResize="False" ShowInTaskbar="False" WindowStartupLocation="CenterOwner">
+    <StackPanel Margin="20" Spacing="12">
+        <TextBox x:Name="SheetName" Watermark="Sheet name"/>
+        <TextBlock x:Name="Error" Foreground="#D93025" TextWrapping="Wrap" IsVisible="False"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button Content="Cancel" IsCancel="True" Click="OnCancel"/>
+            <Button Content="Rename" IsDefault="True" Click="OnRename" Background="#1A73E8" Foreground="White"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

@@ -12,10 +12,10 @@ public partial class UnsavedChangesDialog : Window
         Opened += (_, _) => SaveButton.Focus();
     }
 
-    public UnsavedChangesDialog(string sheetName, string? saveError) : this()
+    public UnsavedChangesDialog(string workbookName, string? saveError) : this()
     {
-        Question.Text = $"Do you want to save the changes to \"{sheetName}\"?";
-        SaveError.Text = $"The sheet could not be saved. {saveError}";
+        Question.Text = $"Do you want to save the changes to \"{workbookName}\"?";
+        SaveError.Text = $"The workbook could not be saved. {saveError}";
         SaveError.IsVisible = saveError != null;
     }
 

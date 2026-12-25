@@ -10,7 +10,7 @@
         x:Class="MySheets.UI.Views.MainWindow"
         x:DataType="vm:MainWindowViewModel"
         x:Name="RootWindow"
-        Title="MySheets">
+        Title="{Binding WindowTitle}">
 
     <Design.DataContext>
         <vm:MainWindowViewModel/>
@@ -497,7 +497,9 @@
                                     <TextBlock DockPanel.Dock="Right" Text="•" IsVisible="{Binding HasUnsavedChanges}"
                                                ToolTip.Tip="Unsaved changes"
                                                VerticalAlignment="Center" Margin="5,0,0,0"/>
-                                    <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    <Border Background="Transparent" DoubleTapped="OnRenameSheet" ToolTip.Tip="Double-click to rename">
+                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center"/>
+                                    </Border>
                                 </DockPanel>
                             </DataTemplate>
                         </ListBox.ItemTemplate>

@@ -13,6 +13,9 @@ public enum UnsavedChangesChoice
 
 public interface IUnsavedChangesDialogs
 {
+    // Sheet-specific dialogs need a separate answer for each dirty tab.
+    bool ConfirmsWholeWorkbook => false;
+
     /// <param name="sheet">The sheet about to be closed.</param>
     /// <param name="saveError">Why the previous attempt to save failed, if there was one.</param>
     Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError);
