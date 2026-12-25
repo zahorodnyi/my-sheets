@@ -5,17 +5,29 @@ namespace MySheets.Core.Domain;
 
 public static partial class CellNumberFormatter {
     // Only pass the subset shared by Excel and .NET to double.ToString.
-    [GeneratedRegex(@"\A(?<whole>0|[$€₴]?#,##0)(?:\.(?<fraction>0{1,10}))?(?<percent>%?)\z")]
+    [GeneratedRegex(@"\A(?![$€₴].*%)(?<whole>0|[$€₴]?#,##0)(?:\.(?<fraction>0{1,10}))?(?<percent>%?)\z")]
     private static partial Regex NumericFormat();
 
     public static string Format(Cell cell) {
         var format = cell.NumberFormat;
         if (cell.Value is double number) {
-            return number.ToString(NumericFormat().IsMatch(format) ? format : null, CultureInfo.InvariantCulture);
+            if (number == 0) number = 0; // Normalize negative zero.
+            string text = number.ToString(NumericFormat().IsMatch(format) ? format : null, CultureInfo.InvariantCulture);
+            // A negative value may also round to zero at the displayed precision.
+            if (number < 0 && double.IsFinite(number) && text.StartsWith('-') && !text.AsSpan(1).ContainsAnyInRange('1', '9')) {
+                return text[1..];
+            }
+            return text;
         }
-        if (cell.Type == CellType.Date && format is "yyyy-MM-dd" or "dd/MM/yyyy" or "MM/dd/yyyy"
-            && CellLiteral.TryParse(cell.Expression, out DateTime date)) {
-            return date.ToString(format, CultureInfo.InvariantCulture);
+        if (cell.Type == CellType.Date && CellLiteral.TryParse(cell.Expression, out DateTime date)) {
+            // Excel uses lowercase m for months, while .NET uses it for minutes.
+            string? pattern = format.ToLowerInvariant() switch {
+                "yyyy-mm-dd" => "yyyy-MM-dd",
+                "dd/mm/yyyy" => "dd/MM/yyyy",
+                "mm/dd/yyyy" => "MM/dd/yyyy",
+                _ => null
+            };
+            if (pattern != null) return date.ToString(pattern, CultureInfo.InvariantCulture);
         }
         if (cell.Type == CellType.Boolean && CellLiteral.TryParse(cell.Expression, out bool flag)) {
             return CellLiteral.Format(flag);

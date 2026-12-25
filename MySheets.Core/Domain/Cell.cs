@@ -55,7 +55,7 @@ public class Cell {
     internal bool HasExplicitNumberFormat => _numberFormat != null;
     public string NumberFormat {
         get => _numberFormat ?? CellDefaults.NumberFormat;
-        set => _numberFormat = value;
+        set => _numberFormat = string.IsNullOrEmpty(value) ? CellDefaults.NumberFormat : value;
     }
 
     public double FontSize { get; set; } = CellDefaults.FontSize;
