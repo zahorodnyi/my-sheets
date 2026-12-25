@@ -21,8 +21,11 @@ public record CellDto(
     string? NumberFormat = null
 );
 
+public class WorkbookDto {
+    public List<SheetDto> Sheets { get; set; } = [];
+}
+
 public class SheetDto {
-    /// <summary>Name of the worksheet an .xlsx file was loaded from; null for JSON files.</summary>
     public string? SheetName { get; set; }
     public List<CellDto> Cells { get; set; } = new();
     public Dictionary<int, double> RowHeights { get; set; } = new();
@@ -49,50 +52,64 @@ public class FileService {
         cell.BorderThickness != CellDefaults.BorderThickness ||
         cell.TextAlignment != CellDefaults.TextAlignment;
 
+    public void SaveWorkbook(string path, IEnumerable<(string Name, IEnumerable<Cell> Cells,
+        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets) {
+        if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
+            var data = new WorkbookDto {
+                Sheets = sheets.Select(s => ToDto(s.Name, s.Cells, s.RowHeights, s.ColumnWidths)).ToList()
+            };
+            File.WriteAllText(path, JsonSerializer.Serialize(data, JsonOptions));
+            return;
+        }
+
+        using var workbook = OpenOrCreate(path);
+        int position = 0;
+        foreach (var sheet in sheets) {
+            var worksheet = PrepareWorksheet(workbook, sheet.Name, out var formats);
+            worksheet.Name = sheet.Name;
+            worksheet.Position = ++position;
+            WriteWorksheet(worksheet, sheet.Cells, sheet.RowHeights, sheet.ColumnWidths, formats);
+        }
+        while (workbook.Worksheets.Count > position) workbook.Worksheet(position + 1).Delete();
+        workbook.SaveAs(path);
+    }
+
+    private static SheetDto ToDto(string? name, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights,
+        Dictionary<int, double> colWidths) => new() {
+        SheetName = name,
+        Cells = cells.Where(ShouldSave).Select(c => new CellDto(
+            c.Row, c.Col, c.Expression, c.FontSize, c.IsBold, c.IsItalic,
+            c.TextColor, c.BackgroundColor, c.BorderThickness, c.TextAlignment,
+            c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat)).ToList(),
+        RowHeights = rowHeights,
+        ColumnWidths = colWidths
+    };
+
+    private static XLWorkbook OpenOrCreate(string path) =>
+        File.Exists(path) && new FileInfo(path).Length > 0 ? new XLWorkbook(path) : new XLWorkbook();
+
     /// <summary>Saves the sheet and returns the name of the worksheet written, or null for JSON files.</summary>
     /// <param name="sheetName">
     /// Worksheet of the existing workbook the cells were loaded from, to update in place.
     /// When null or blank, the first worksheet is replaced, since that is the one <see cref="Load"/> reads.
     /// </param>
     public string? Save(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName = null) {
-        if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
-            return SaveAsXlsx(path, cells, rowHeights, colWidths, sheetName);
-        }
-        else {
-            var cellDtos = cells
-                .Where(ShouldSave)
-                .Select(c => new CellDto(
-                    c.Row,
-                    c.Col,
-                    c.Expression,
-                    c.FontSize,
-                    c.IsBold,
-                    c.IsItalic,
-                    c.TextColor,
-                    c.BackgroundColor,
-                    c.BorderThickness,
-                    c.TextAlignment,
-                    c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat
-                )).ToList();
-
-            var sheetData = new SheetDto {
-                Cells = cellDtos,
-                RowHeights = rowHeights,
-                ColumnWidths = colWidths
-            };
-
-            var json = JsonSerializer.Serialize(sheetData, JsonOptions);
-            File.WriteAllText(path, json);
+        if (!path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
+            var data = ToDto(null, cells, rowHeights, colWidths);
+            File.WriteAllText(path, JsonSerializer.Serialize(data, JsonOptions));
             return null;
         }
+
+        using var workbook = OpenOrCreate(path);
+        var worksheet = PrepareWorksheet(workbook, sheetName, out var formats);
+        WriteWorksheet(worksheet, cells, rowHeights, colWidths, formats);
+        workbook.SaveAs(path);
+        return worksheet.Name;
     }
 
-    private static string SaveAsXlsx(string path, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths, string? sheetName) {
-        using var workbook = File.Exists(path) && new FileInfo(path).Length > 0
-            ? new XLWorkbook(path)
-            : new XLWorkbook();
-        var worksheet = PrepareWorksheet(workbook, sheetName, out var numberFormats);
-
+    private static void WriteWorksheet(IXLWorksheet worksheet, IEnumerable<Cell> cells,
+        Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths,
+        Dictionary<(int Row, int Col), SavedNumberFormat> numberFormats) {
         foreach (var kvp in rowHeights) {
             worksheet.Row(kvp.Key + 1).Height = kvp.Value * PxToPoints;
         }
@@ -148,9 +165,6 @@ public class FileService {
         foreach (var format in numberFormats.Values) {
             format.Restore(worksheet);
         }
-
-        workbook.SaveAs(path);
-        return worksheet.Name;
     }
 
     private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string? sheetName,
@@ -254,26 +268,31 @@ public class FileService {
         }
     }
 
-    public SheetDto Load(string path) {
+    public SheetDto Load(string path) => LoadWorkbook(path).Sheets.First();
+
+    public WorkbookDto LoadWorkbook(string path) {
         if (!File.Exists(path)) throw new FileNotFoundException("File not found", path);
 
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
-            return LoadFromXlsx(path);
+            using var workbook = new XLWorkbook(path);
+            return new WorkbookDto {
+                Sheets = workbook.Worksheets.OrderBy(sheet => sheet.Position).Select(ReadWorksheet).ToList()
+            };
         }
 
-        var json = File.ReadAllText(path);
-        if (json.AsSpan().TrimStart().StartsWith("[")) {
-            return new SheetDto { Cells = JsonSerializer.Deserialize<List<CellDto>>(json, JsonOptions) ?? [] };
+        using var json = JsonDocument.Parse(File.ReadAllText(path));
+        var root = json.RootElement;
+        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(WorkbookDto.Sheets), out _)) {
+            return root.Deserialize<WorkbookDto>(JsonOptions)!;
         }
-        return JsonSerializer.Deserialize<SheetDto>(json, JsonOptions) ?? new SheetDto();
+        var legacy = root.ValueKind == JsonValueKind.Array
+            ? new SheetDto { Cells = root.Deserialize<List<CellDto>>(JsonOptions) ?? [] }
+            : root.Deserialize<SheetDto>(JsonOptions) ?? new SheetDto();
+        return new WorkbookDto { Sheets = [legacy] };
     }
 
-    private static SheetDto LoadFromXlsx(string path) {
-        var result = new SheetDto();
-        using var workbook = new XLWorkbook(path);
-        var worksheet = workbook.Worksheet(1);
-        result.SheetName = worksheet.Name;
-
+    private static SheetDto ReadWorksheet(IXLWorksheet worksheet) {
+        var result = new SheetDto { SheetName = worksheet.Name };
         foreach (var row in worksheet.Rows()) {
             result.RowHeights[row.RowNumber() - 1] = row.Height / PxToPoints;
         }
