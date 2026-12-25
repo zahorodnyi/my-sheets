@@ -77,18 +77,23 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
     }
 
-    public async Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
+    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
     {
         if (WindowState == WindowState.Minimized)
         {
             WindowState = WindowState.Normal;
         }
         var file = Path.GetFileName((DataContext as MainWindowViewModel)?.WorkbookFilePath) ?? "Untitled workbook";
-        var choice = new UnsavedChangesDialog(file, saveError).ShowDialog<UnsavedChangesChoice>(this);
+        return ShowSheetDialogAsync<UnsavedChangesChoice>(new UnsavedChangesDialog(file, saveError));
+    }
+
+    private async Task<T> ShowSheetDialogAsync<T>(Window dialog)
+    {
+        var result = dialog.ShowDialog<T>(this);
         SheetView?.UpdateFillHandle();
         try
         {
-            return await choice;
+            return await result;
         }
         finally
         {
@@ -104,7 +109,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
 
         e.Handled = true;
         var dialog = new RenameSheetDialog(sheet.Name, name => vm.RenameSheet(sheet, name));
-        await dialog.ShowDialog(this);
+        await ShowSheetDialogAsync<object?>(dialog);
     }
 
     private async void OnOpenFileClick(object? sender, RoutedEventArgs e)
