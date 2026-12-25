@@ -61,12 +61,8 @@ public partial class SheetViewModel
     {
         public static LinearSeries? TryCreate(int length, Func<int, CellViewModel> cellAt)
         {
-            static double? LiteralNumber(CellViewModel cell) =>
-                !cell.Expression.StartsWith('=') && cell.Value is double number && double.IsFinite(number)
-                    ? number : null;
-
-            if (length < 2 || LiteralNumber(cellAt(0)) is not { } first ||
-                LiteralNumber(cellAt(length - 1)) is not { } last) return null;
+            if (length < 2 || cellAt(0).LiteralNumber is not { } first ||
+                cellAt(length - 1).LiteralNumber is not { } last) return null;
 
             double step = (last - first) / (length - 1);
             if (!double.IsFinite(step)) return null;
@@ -75,7 +71,7 @@ public partial class SheetViewModel
             double tolerance = Math.Max(Math.Abs(first), Math.Abs(last)) * 1e-15;
             for (int i = 1; i < length - 1; i++)
             {
-                if (LiteralNumber(cellAt(i)) is not { } number ||
+                if (cellAt(i).LiteralNumber is not { } number ||
                     Math.Abs(number - (first + i * step)) > tolerance)
                 {
                     return null;

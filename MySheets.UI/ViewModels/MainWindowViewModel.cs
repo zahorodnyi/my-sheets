@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia.Layout;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MySheets.Core.Domain;
 using MySheets.Core.IO;
 using MySheets.UI.ViewModels.SheetEditor;
 
@@ -258,6 +259,20 @@ public partial class MainWindowViewModel : ObservableObject
             }
         }
     }
+
+    [RelayCommand]
+    private void ApplyNumberFormat(string format) =>
+        ActiveSheet?.ApplyStyleToSelection(cell => cell.SetNumberFormat(format));
+
+    [RelayCommand]
+    private void IncreaseDecimals() => AdjustDecimals(1);
+
+    [RelayCommand]
+    private void DecreaseDecimals() => AdjustDecimals(-1);
+
+    private void AdjustDecimals(int delta) =>
+        ActiveSheet?.ApplyStyleToSelection(cell =>
+            cell.SetNumberFormat(CellNumberFormatter.AdjustDecimals(cell.NumberFormat, delta)));
 
     [RelayCommand]
     private void ToggleBold() => ActiveSheet?.ToggleBold();

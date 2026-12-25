@@ -1,9 +1,11 @@
 using System;
+using MySheets.Core.Domain;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
 internal static class SheetStyleDefaults
 {
+    public const string NumberFormat = CellDefaults.NumberFormat;
     public const string TextColor = "#000000";
     public const string BackgroundColor = "Transparent";
     public const string BorderThickness = "0,0,1,1";
