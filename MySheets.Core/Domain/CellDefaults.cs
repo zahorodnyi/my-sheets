@@ -1,6 +1,7 @@
 namespace MySheets.Core.Domain;
 
 public static class CellDefaults {
+    public const string NumberFormat = "General";
     public const double FontSize = 12.0;
     public const string TextColor = "#000000";
     public const string BackgroundColor = "Transparent";
