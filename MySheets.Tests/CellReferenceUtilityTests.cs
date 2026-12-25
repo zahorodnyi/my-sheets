@@ -14,6 +14,8 @@ public class CellReferenceUtilityTests {
     }
 
     [Theory]
+    [InlineData("=Sheet2!A1+SUM('My Sheet'!A1:B5)", 1, 0, "=Sheet2!A2+SUM('My Sheet'!A2:B6)")]
+    [InlineData("='Q1 ''26'!$A1+'B2'!B$5", 1, 1, "='Q1 ''26'!$A2+'B2'!C$5")]
     [InlineData(null, 1, 2, "")]
     [InlineData("", 1, 2, "")]
     [InlineData("A1:B2", 1, 2, "A1:B2")]

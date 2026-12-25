@@ -9,9 +9,10 @@ public class FormulaEvaluator {
         var root = FormulaParser.Parse(expression);
         if (root == null) return Error.Result;
 
-        FormulaValue Resolve(int row, int col) {
+        FormulaValue Resolve(string? sheet, int row, int col) {
             string name = FormattableString.Invariant($"{CellReferenceUtility.GetColumnName(col)}{row + 1}");
             try {
+                if (sheet != null) name = CellReferenceUtility.FormatSheetName(sheet) + "!" + name;
                 return FromObject(getVariableValue(name));
             }
             catch (Exception ex) when (ex is FormatException or ArgumentException or ArithmeticException or InvalidCastException) {
@@ -23,19 +24,19 @@ public class FormulaEvaluator {
 
     internal bool IsValid(string expression) => FormulaParser.Parse(expression) != null;
 
-    internal static FormulaValue Evaluate(Expression root, Func<int, int, FormulaValue> resolve) {
+    internal static FormulaValue Evaluate(Expression root, Func<string?, int, int, FormulaValue> resolve) {
         var result = new Evaluation(resolve).Evaluate(root);
         // Keep blanks distinct within expressions, but publish the same zero that the cell displays.
         return result.Kind == ValueKind.Blank ? Numeric(0) : result;
     }
 
-    private sealed class Evaluation(Func<int, int, FormulaValue> resolve) {
+    private sealed class Evaluation(Func<string?, int, int, FormulaValue> resolve) {
         public FormulaValue Evaluate(Expression expression) {
             switch (expression) {
                 case Literal literal:
                     return literal.Value;
                 case Reference reference:
-                    return resolve(reference.Position.Row, reference.Position.Col);
+                    return resolve(reference.Sheet, reference.Position.Row, reference.Position.Col);
                 case Unary unary:
                     var value = Evaluate(unary.Operand).AsNumber(unary.Operand is Reference);
                     return value.IsError || unary.Operator == "+" ? value : Numeric(-value.Number);
@@ -160,7 +161,7 @@ public class FormulaEvaluator {
         private IEnumerable<(FormulaValue Value, Expression Source)> Values(Call call) {
             foreach (var argument in call.Arguments) {
                 if (argument is Area area) {
-                    foreach (var (row, col) in area.Range.Cells()) yield return (resolve(row, col), area);
+                    foreach (var (row, col) in area.Range.Cells()) yield return (resolve(area.Sheet, row, col), area);
                 }
                 else {
                     yield return (Evaluate(argument), argument);
@@ -208,21 +209,22 @@ public class FormulaEvaluator {
 
         private FormulaValue ConditionalAggregate(Call call) {
             var args = call.Arguments;
-            var range = ((Area)args[0]).Range;
+            var area = (Area)args[0];
+            var range = area.Range;
             var criteria = Evaluate(args[1]);
             if (criteria.IsError) return criteria;
             var condition = Criterion.Parse(criteria);
-            var sumRange = args.Length == 3 ? ((Area)args[2]).Range : range;
+            var sum = args.Length == 3 ? (Area)args[2] : area;
             double total = 0;
             foreach (var (row, col) in range.Cells()) {
-                var value = resolve(row, col);
+                var value = resolve(area.Sheet, row, col);
                 if (!condition.Matches(value)) continue;
                 if (call.Name == "COUNTIF") {
                     total++;
                     continue;
                 }
                 if (args.Length == 3) {
-                    value = resolve(sumRange.Top + (row - range.Top), sumRange.Left + (col - range.Left));
+                    value = resolve(sum.Sheet, sum.Range.Top + (row - range.Top), sum.Range.Left + (col - range.Left));
                 }
                 if (value.IsError) return value;
                 if (value.Kind == ValueKind.Number) total += value.Number;

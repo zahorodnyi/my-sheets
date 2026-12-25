@@ -5,16 +5,16 @@ using MySheets.Core.Common;
 namespace MySheets.Core.Calculation;
 
 internal abstract record Expression {
-    public IEnumerable<(int Row, int Col)> References() {
+    public IEnumerable<(string? Sheet, int Row, int Col)> References() {
         var pending = new Stack<Expression>();
         pending.Push(this);
         while (pending.TryPop(out var node)) {
             switch (node) {
                 case Reference reference:
-                    yield return reference.Position;
+                    yield return (reference.Sheet, reference.Position.Row, reference.Position.Col);
                     break;
                 case Area area:
-                    foreach (var cell in area.Range.Cells()) yield return cell;
+                    foreach (var cell in area.Range.Cells()) yield return (area.Sheet, cell.Row, cell.Col);
                     break;
                 case Unary unary:
                     pending.Push(unary.Operand);
@@ -32,15 +32,15 @@ internal abstract record Expression {
 }
 
 internal sealed record Literal(FormulaValue Value) : Expression;
-internal sealed record Reference((int Row, int Col) Position) : Expression;
-internal sealed record Area(CellRange Range) : Expression;
+internal sealed record Reference(string? Sheet, (int Row, int Col) Position) : Expression;
+internal sealed record Area(string? Sheet, CellRange Range) : Expression;
 internal sealed record Unary(string Operator, Expression Operand) : Expression;
 internal sealed record Binary(string Operator, Expression Left, Expression Right) : Expression;
 internal sealed record Call(string Name, Expression[] Arguments) : Expression;
 
 internal sealed partial class FormulaParser {
     // The last alternative captures unexpected characters, including unmatched quotes.
-    [GeneratedRegex(@"""(?:[^""]|"""")*""|\$?[A-Za-z]+\$?[0-9]+:\$?[A-Za-z]+\$?[0-9]+|\$?[A-Za-z]+(?:\$?[0-9]+)?|[0-9.]+|<>|<=|>=|\S")]
+    [GeneratedRegex(@"""(?:[^""]|"""")*""|(?:" + CellReferenceUtility.SheetPrefix + @")?\$?[A-Za-z]+\$?[0-9]+(?::\$?[A-Za-z]+\$?[0-9]+)?|\$?[A-Za-z]+|[0-9.]+|<>|<=|>=|\S")]
     private static partial Regex TokenRegex();
 
     private Match _token;
@@ -66,6 +66,12 @@ internal sealed partial class FormulaParser {
         string value = Current;
         _token = _token.NextMatch();
         return value;
+    }
+
+    private static (string? Sheet, string Address) SplitReference(string token) {
+        int separator = token.LastIndexOf('!');
+        return separator < 0 ? (null, token)
+            : (CellReferenceUtility.UnquoteSheetName(token[..separator]), token[(separator + 1)..]);
     }
 
     private void ExpectClose() {
@@ -105,7 +111,8 @@ internal sealed partial class FormulaParser {
             left = ParseCall(token.ToUpperInvariant(), depth + 1);
         }
         else {
-            left = new Reference(CellReferenceUtility.ParseReference(token));
+            var (sheet, address) = SplitReference(token);
+            left = new Reference(sheet, CellReferenceUtility.ParseReference(address));
         }
 
         while (Precedence(Current) >= minimum) {
@@ -123,7 +130,8 @@ internal sealed partial class FormulaParser {
         while (true) {
             // A range must occupy an entire argument, never part of a scalar expression.
             if (!Current.StartsWith('"') && Current.Contains(':')) {
-                args.Add(new Area(CellRange.Parse(Take())));
+                var (sheet, address) = SplitReference(Take());
+                args.Add(new Area(sheet, CellRange.Parse(address)));
             }
             else {
                 args.Add(ParseExpression(1, depth));
@@ -145,7 +153,7 @@ internal sealed partial class FormulaParser {
         if (!valid) throw new FormatException("Invalid function or arguments.");
         // Both dependency traversal and evaluation use the effective SUMIF rectangle.
         if (name == "SUMIF" && args is [Area criteria, _, Area sum]) {
-            args[2] = new Area(sum.Range.ResizeLike(criteria.Range));
+            args[2] = sum with { Range = sum.Range.ResizeLike(criteria.Range) };
         }
         return new Call(name, args.ToArray());
     }
