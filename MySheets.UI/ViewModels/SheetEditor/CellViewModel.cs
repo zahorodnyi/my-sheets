@@ -80,6 +80,9 @@ public class CellViewModel : ObservableObject
     internal double? LiteralNumber => _model.Type == CellType.Number && _model.Value is double number && double.IsFinite(number)
         ? number : null;
 
+    internal void AdjustDecimals(int delta) =>
+        SetNumberFormat(CellNumberFormatter.AdjustDecimals(NumberFormat, delta, _model.Value));
+
     public void SetNumberFormat(string format)
     {
         if (NumberFormat == format) return;

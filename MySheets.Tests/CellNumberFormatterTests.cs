@@ -43,8 +43,19 @@ public class CellNumberFormatterTests {
     }
 
     [Theory]
-    [InlineData("General", 1, "0.00")]
-    [InlineData("General", -1, "0.0")]
+    [InlineData(5.0, 1, "0.0")]
+    [InlineData(5.0, -1, "0")]
+    [InlineData(3.14159, 1, "0.000000")]
+    [InlineData(3.14159, -1, "0.0000")]
+    [InlineData(12.5, -1, "0")]
+    [InlineData(null, 1, "0.0")]
+    [InlineData(null, -1, "0")]
+    [InlineData(1.23e-10, 1, "0.0")]
+    [InlineData(0.123456789012, 1, "0.0000000000")]
+    public void AdjustsGeneralFromDisplayedPrecision(double? value, int delta, string expected) =>
+        Assert.Equal(expected, CellNumberFormatter.AdjustDecimals("General", delta, value));
+
+    [Theory]
     [InlineData("0%", -1, "0%")]
     [InlineData("0.0%", 1, "0.00%")]
     [InlineData("$#,##0.0", -1, "$#,##0")]
