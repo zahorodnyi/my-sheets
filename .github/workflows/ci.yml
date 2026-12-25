@@ -16,11 +16,15 @@ concurrency:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: '9.0.x'
-      - run: dotnet restore MySheets.sln
-      - run: dotnet build MySheets.sln --no-restore --configuration Release
-      - run: dotnet test MySheets.sln --no-build --configuration Release --verbosity normal
+      - name: Build
+        run: dotnet build MySheets.sln --configuration Release
+      - name: Test
+        run: dotnet test MySheets.sln --no-build --configuration Release --verbosity normal
