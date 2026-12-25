@@ -52,6 +52,24 @@ public sealed class WorkbookViewModelTests : IDisposable {
     }
 
     [Fact]
+    public void UndoAndRedoKeepRenamedReferencesInGroupedEdits() {
+        var first = _vm.ActiveSheet!;
+        _vm.AddNewSheet();
+        var source = _vm.ActiveSheet!;
+        source.Rows[0].Cells[0].Expression = "4";
+        first.StartSelection(0, 0);
+        first.PasteData("=Sheet2!A1\tSheet2!A1");
+        first.Rows[0].Cells[0].Expression = "0";
+        _vm.RenameSheet(source, "My Budget");
+        first.Undo();
+        Assert.Equal(4d, first.Rows[0].Cells[0].Value);
+        first.Undo();
+        first.Redo();
+        Assert.Equal("='My Budget'!A1", first.Rows[0].Cells[0].Expression);
+        Assert.Equal("Sheet2!A1", first.Rows[0].Cells[1].Expression);
+    }
+
+    [Fact]
     public void CombinedGridLimitIsCheckedBeforeReplacingOpenTabs() {
         var path = Path.Combine(_directory, "large.json");
         File.WriteAllText(path, """
