@@ -54,6 +54,18 @@ public class UndoRedoManager {
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
+    public void RenameSheetReferences(string oldName, string newName) {
+        void Update(IUndoableAction action) {
+            if (action is CellEditAction edit) edit.RenameSheetReferences(oldName, newName);
+            if (action is CompositeAction group) {
+                foreach (var item in group.Actions) Update(item);
+            }
+        }
+
+        foreach (var action in _undoStack.Concat(_redoStack)) Update(action);
+        if (_currentGroup != null) Update(_currentGroup);
+    }
+
     public void Undo() => Transfer(_undoStack, _redoStack, action => action.Undo());
 
     public void Redo() => Transfer(_redoStack, _undoStack, action => action.Execute());

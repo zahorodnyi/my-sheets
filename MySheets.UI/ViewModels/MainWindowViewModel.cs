@@ -131,8 +131,10 @@ public partial class MainWindowViewModel : ObservableObject
 
     public void RenameSheet(SheetViewModel sheet, string name)
     {
-        if (sheet.Name == name) return;
+        var oldName = sheet.Name;
+        if (oldName == name) return;
         Workbook.RenameSheet(sheet.Worksheet, name);
+        foreach (var tab in Sheets) tab.History.RenameSheetReferences(oldName, name);
         sheet.NotifyNameChanged();
         sheet.HasUnsavedChanges = true;
     }

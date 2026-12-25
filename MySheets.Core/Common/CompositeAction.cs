@@ -3,6 +3,8 @@ namespace MySheets.Core.Common;
 public class CompositeAction : IUndoableAction {
     private readonly List<IUndoableAction> _actions = new();
 
+    internal IEnumerable<IUndoableAction> Actions => _actions;
+
     public bool HasActions => _actions.Count > 0;
 
     public void Add(IUndoableAction action) {
