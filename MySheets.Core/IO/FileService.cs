@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using MySheets.Core.Common;
 using MySheets.Core.Domain;
 
 namespace MySheets.Core.IO;
@@ -214,7 +215,7 @@ public class FileService {
         if (xlCell.MergedRange() is { } merged && !merged.FirstCell().Address.Equals(xlCell.Address)) merged.Unmerge();
 
         if (cell.Type == CellType.Formula) {
-            xlCell.FormulaA1 = cell.Expression[1..];
+            xlCell.FormulaA1 = CellReferenceUtility.QuoteSheetNamesForExcel(cell.Expression[1..]);
         }
         else if (cell.Type == CellType.Number && cell.Value is double number && double.IsFinite(number)) {
             xlCell.Value = number;

@@ -88,6 +88,28 @@ public class WorkbookTests {
         Assert.Equal(4d, b.GetCell(0, 0).Value);
     }
 
+    [Theory]
+    [InlineData("Q1", "'Q1'")]
+    [InlineData("FY26", "'FY26'")]
+    [InlineData("TRUE", "'TRUE'")]
+    [InlineData("false", "'false'")]
+    [InlineData("R1C1", "'R1C1'")]
+    [InlineData("rC5", "'rC5'")]
+    [InlineData("xfd1048576", "'xfd1048576'")]
+    [InlineData("XFE1", "XFE1")]
+    [InlineData("A1048577", "A1048577")]
+    [InlineData("Sheet2", "Sheet2")]
+    public void RenameQuotesExcelAddressesAndReservedNames(string name, string prefix) {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        var source = book.AddSheet("Data");
+        first.SetCell(0, 0, "=Data!A1");
+        book.RenameSheet(source, name);
+        source.SetCell(0, 0, "7");
+        Assert.Equal($"={prefix}!A1", first.GetCell(0, 0).Expression);
+        Assert.Equal(7d, first.GetCell(0, 0).Value);
+    }
+
     [Fact]
     public void RenameRewritesOnlySheetPrefixesIncludingEscapedQuotes() {
         var book = new Workbook();

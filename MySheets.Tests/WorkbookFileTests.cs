@@ -9,6 +9,14 @@ public sealed class WorkbookFileTests : IDisposable {
 
     public void Dispose() => Directory.Delete(_directory, true);
 
+    [Fact]
+    public void XlsxQuotesManuallyEnteredSheetNamesWithoutChangingTextOrQuotedReferences() {
+        var path = Path.Combine(_directory, "book.xlsx");
+        var formula = new Cell(0, 0) { Expression = "=Q1!A1&'Q1'!B2&\"Q1!C3\"" };
+        _files.SaveWorkbook(path, [("Total", [formula], new(), new()), ("Q1", [], new(), new())]);
+        Assert.Equal("='Q1'!A1&'Q1'!B2&\"Q1!C3\"", Assert.Single(_files.Load(path).Cells).Expression);
+    }
+
     [Theory]
     [InlineData(".json")]
     [InlineData(".xlsx")]
