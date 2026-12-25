@@ -84,7 +84,7 @@ public class Worksheet {
             }
         }
 
-        cell.CalculationValue = FormulaEvaluator.Evaluate(formula, GetCellValue);
+        cell.CalculationValue = Evaluate(formula);
     }
 
     private void RecoverCyclicCells() {
@@ -129,12 +129,15 @@ public class Worksheet {
                 if (--pending[next] != 0) continue;
                 var cell = next.Sheet._cells[(next.Row, next.Col)];
                 cell.CalculationValue = FormulaParser.Parse(cell.Expression) is { } formula
-                    ? FormulaEvaluator.Evaluate(formula, next.Sheet.GetCellValue) : FormulaValue.Error;
+                    ? next.Sheet.Evaluate(formula) : FormulaValue.Error;
                 next.Sheet.CellStateChanged?.Invoke(cell.Row, cell.Col);
                 queue.Enqueue(next);
             }
         }
     }
+
+    private FormulaValue Evaluate(Expression formula) =>
+        FormulaEvaluator.Evaluate(formula, GetCellValue, name => ResolveSheet(name) != null);
 
     private Worksheet? ResolveSheet(string? name) => name == null ? this : Workbook?.GetSheet(name);
 

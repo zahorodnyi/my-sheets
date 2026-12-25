@@ -24,13 +24,14 @@ public class FormulaEvaluator {
 
     internal bool IsValid(string expression) => FormulaParser.Parse(expression) != null;
 
-    internal static FormulaValue Evaluate(Expression root, Func<string?, int, int, FormulaValue> resolve) {
-        var result = new Evaluation(resolve).Evaluate(root);
+    internal static FormulaValue Evaluate(Expression root, Func<string?, int, int, FormulaValue> resolve,
+        Func<string, bool>? sheetExists = null) {
+        var result = new Evaluation(resolve, sheetExists).Evaluate(root);
         // Keep blanks distinct within expressions, but publish the same zero that the cell displays.
         return result.Kind == ValueKind.Blank ? Numeric(0) : result;
     }
 
-    private sealed class Evaluation(Func<string?, int, int, FormulaValue> resolve) {
+    private sealed class Evaluation(Func<string?, int, int, FormulaValue> resolve, Func<string, bool>? sheetExists) {
         public FormulaValue Evaluate(Expression expression) {
             switch (expression) {
                 case Literal literal:
@@ -193,7 +194,18 @@ public class FormulaEvaluator {
             };
         }
 
+        // Counting and filtering can ignore individual cell errors, but a missing source is not a range.
+        private bool MissingSource(Expression argument) {
+            var name = argument switch {
+                Area area => area.Sheet,
+                Reference reference => reference.Sheet,
+                _ => null
+            };
+            return name != null && sheetExists?.Invoke(name) == false;
+        }
+
         private FormulaValue Count(Call call) {
+            if (call.Arguments.Any(MissingSource)) return Error;
             double count = 0;
             foreach (var (value, source) in Values(call)) {
                 bool direct = source is not (Area or Reference);
@@ -209,6 +221,7 @@ public class FormulaEvaluator {
 
         private FormulaValue ConditionalAggregate(Call call) {
             var args = call.Arguments;
+            if (args.Any(MissingSource)) return Error;
             var area = (Area)args[0];
             var range = area.Range;
             var criteria = Evaluate(args[1]);
