@@ -70,24 +70,49 @@ public sealed class CloseConfirmationTests : IDisposable {
         Assert.Equal(0, _dialogs.PickerCount);
     }
 
-    [Fact]
-    public async Task SaveAsksForPathOnlyWhenSheetHasNone() {
-        var sheet = AddSheet(dirty: true);
-        _viewModel.SaveSheet(sheet, PathTo("known.json"));
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ClosingLastSheetSavesItAndAsksForPathOnlyWhenWorkbookHasNone(bool saved) {
+        string path = PathTo("report.json");
+        var sheet = _viewModel.ActiveSheet!;
+        if (saved) _viewModel.SaveData(path);
         sheet.Rows[0].Cells[0].Expression = "2";
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
-        await _viewModel.CloseSheetAsync(sheet);
-        Assert.DoesNotContain(sheet, _viewModel.Sheets);
-        Assert.Equal(0, _dialogs.PickerCount);
-        _viewModel.LoadData(PathTo("known.json"));
-        Assert.Equal("2", _viewModel.ActiveSheet!.Rows[0].Cells[0].Expression);
+        if (!saved) _dialogs.Paths.Enqueue(path);
 
-        var untitled = AddSheet(dirty: true);
+        await _viewModel.CloseSheetAsync(sheet);
+
+        Assert.False(Assert.Single(_dialogs.Asked).RemovingSheet);
+        Assert.Empty(_viewModel.Sheets);
+        Assert.False(_viewModel.HasUnsavedChanges);
+        Assert.Equal(saved ? 0 : 1, _dialogs.PickerCount);
+        _viewModel.LoadData(path);
+        Assert.Equal("2", _viewModel.ActiveSheet!.Rows[0].Cells[0].Expression);
+    }
+
+    [Theory]
+    [InlineData("report.xlsx")]
+    [InlineData("report.json")]
+    public async Task RemoveAndSaveWritesOnlyRemainingSheetsAndDoesNotPromptAgain(string file) {
+        string path = PathTo(file);
+        var first = _viewModel.ActiveSheet!;
+        var second = AddSheet(dirty: true);
+        _viewModel.SaveData(path);
+        first.Rows[0].Cells[0].Expression = "keep";
+        second.Rows[0].Cells[0].Expression = "discard";
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
-        _dialogs.Paths.Enqueue(PathTo("picked.json"));
-        await _viewModel.CloseSheetAsync(untitled);
-        Assert.DoesNotContain(untitled, _viewModel.Sheets);
-        Assert.True(File.Exists(PathTo("picked.json")));
+
+        await _viewModel.CloseSheetAsync(second);
+
+        Assert.Same(first, Assert.Single(_viewModel.Sheets));
+        Assert.False(_viewModel.HasUnsavedChanges);
+        Assert.True(await _viewModel.ConfirmCloseAllAsync());
+        Assert.True(Assert.Single(_dialogs.Asked).RemovingSheet);
+        Assert.Equal(0, _dialogs.PickerCount);
+        _viewModel.LoadData(path);
+        Assert.Equal("Sheet1", Assert.Single(_viewModel.Sheets).Name);
+        Assert.Equal("keep", _viewModel.ActiveSheet!.Rows[0].Cells[0].Expression);
     }
 
     [Fact]
@@ -104,6 +129,8 @@ public sealed class CloseConfirmationTests : IDisposable {
 
     [Fact]
     public async Task FailedSaveAsksAgainWithTheErrorAndKeepsSheetOpen() {
+        var total = _viewModel.ActiveSheet!.Rows[0].Cells[0];
+        total.Expression = "=Sheet2!A1+1";
         var sheet = AddSheet(dirty: true);
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
         _dialogs.Paths.Enqueue(PathTo("missing/sheet.json"));
@@ -113,50 +140,77 @@ public sealed class CloseConfirmationTests : IDisposable {
 
         Assert.Contains(sheet, _viewModel.Sheets);
         Assert.True(sheet.HasUnsavedChanges);
+        sheet.Rows[0].Cells[0].Expression = "5";
+        Assert.Equal(6d, total.Value);
         Assert.Equal(2, _dialogs.Asked.Count);
         Assert.Null(_dialogs.Asked[0].Error);
         Assert.NotNull(_dialogs.Asked[1].Error);
     }
 
     [Fact]
-    public async Task ClosingAllAsksAboutEveryDirtySheet() {
+    public async Task ClosingAllPromptsOnceAndSavesEveryDirtyTab() {
         var first = AddSheet(dirty: true);
-        AddSheet(dirty: false);
         var second = AddSheet(dirty: true);
+        string path = PathTo("report.json");
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
-        _dialogs.Paths.Enqueue(PathTo("first.json"));
-        _dialogs.Choices.Enqueue(UnsavedChangesChoice.Discard);
+        _dialogs.Paths.Enqueue(path);
 
         Assert.True(await _viewModel.ConfirmCloseAllAsync());
 
-        Assert.Equal([first, second], _dialogs.Asked.Select(asked => asked.Sheet));
+        Assert.False(Assert.Single(_dialogs.Asked).RemovingSheet);
         Assert.False(first.HasUnsavedChanges);
+        Assert.False(second.HasUnsavedChanges);
+        _viewModel.LoadData(path);
+        Assert.Same(_viewModel.Sheets[0], _viewModel.ActiveSheet);
+        Assert.Equal("1", _viewModel.Sheets[1].Rows[0].Cells[0].Expression);
+        Assert.Equal("1", _viewModel.Sheets[2].Rows[0].Cells[0].Expression);
     }
 
     [Fact]
-    public async Task CancellingOneSheetStopsClosingAllAndDiscardsNothing() {
+    public async Task CancelKeepsAllDirtyTabsOpenAndSelectedTabUnchanged() {
         var first = AddSheet(dirty: true);
         var second = AddSheet(dirty: true);
-        AddSheet(dirty: true);
-        _dialogs.Choices.Enqueue(UnsavedChangesChoice.Discard);
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Cancel);
 
         Assert.False(await _viewModel.ConfirmCloseAllAsync());
 
-        Assert.Equal([first, second], _dialogs.Asked.Select(asked => asked.Sheet));
-        Assert.Equal(4, _viewModel.Sheets.Count);
+        Assert.Single(_dialogs.Asked);
+        Assert.Equal(3, _viewModel.Sheets.Count);
         Assert.True(first.HasUnsavedChanges);
+        Assert.True(second.HasUnsavedChanges);
         Assert.Same(second, _viewModel.ActiveSheet);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task StructuralChangesPromptOnceAndUseTheWorkbookPath(bool remove) {
+        var path = PathTo("report.json");
+        if (remove) AddSheet(dirty: false);
+        _viewModel.SaveData(path);
+        if (remove) await _viewModel.CloseSheetAsync(_viewModel.ActiveSheet!);
+        else AddSheet(dirty: false);
+
+        Assert.All(_viewModel.Sheets, sheet => Assert.False(sheet.HasUnsavedChanges));
+        Assert.True(_viewModel.HasUnsavedChanges);
+        _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
+        Assert.True(await _viewModel.ConfirmCloseAllAsync());
+
+        Assert.Single(_dialogs.Asked);
+        Assert.Equal(0, _dialogs.PickerCount);
+        Assert.False(_viewModel.HasUnsavedChanges);
+        _viewModel.LoadData(path);
+        Assert.Equal(remove ? 1 : 2, _viewModel.Sheets.Count);
     }
 
     private sealed class FakeDialogs : IUnsavedChangesDialogs {
         public Queue<UnsavedChangesChoice> Choices { get; } = new();
         public Queue<string?> Paths { get; } = new();
-        public List<(SheetViewModel Sheet, string? Error)> Asked { get; } = [];
+        public List<(SheetViewModel Sheet, string? Error, bool RemovingSheet)> Asked { get; } = [];
         public int PickerCount { get; private set; }
 
-        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError) {
-            Asked.Add((sheet, saveError));
+        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError, bool removingSheet) {
+            Asked.Add((sheet, saveError, removingSheet));
             return Task.FromResult(Choices.Dequeue());
         }
 

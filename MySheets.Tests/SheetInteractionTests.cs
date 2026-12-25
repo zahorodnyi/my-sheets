@@ -182,7 +182,7 @@ public sealed class SheetInteractionTests : IDisposable {
 
     private sealed class SavePathDialog(string path) : IUnsavedChangesDialogs {
         public Task<string?> PickSavePathAsync(SheetViewModel sheet) => Task.FromResult<string?>(path);
-        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError) =>
+        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError, bool removingSheet) =>
             throw new InvalidOperationException("Unexpected close prompt");
     }
 

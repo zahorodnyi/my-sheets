@@ -108,6 +108,25 @@ public class MainWindowClosingTests {
     }
 
     [AvaloniaFact]
+    public void RemovingADirtyTabDefaultsToCancelAndExplainsWhatWillBeSaved() {
+        _viewModel.AddNewSheet();
+        Sheet.AddRow();
+        Dispatcher.UIThread.RunJobs();
+        Click(_window.GetVisualDescendants().OfType<Button>()
+            .Single(button => button.Classes.Contains("close") && button.DataContext == Sheet));
+
+        var dialog = Dialog;
+        Assert.NotNull(dialog);
+        Assert.True(dialog.FindControl<Button>("CancelButton")!.IsFocused);
+        Assert.Equal("Remove and Save", dialog.FindControl<Button>("SaveButton")!.Content);
+        Assert.Contains("Sheet2", dialog.FindControl<TextBlock>("Question")!.Text);
+        Answer("CancelButton");
+        Assert.Equal(2, _viewModel.Sheets.Count);
+        CloseWindow();
+        Answer("DiscardButton");
+    }
+
+    [AvaloniaFact]
     public void TabCloseButtonAsksOnlyForDirtySheet() {
         var sheet = Sheet;
         _viewModel.AddNewSheet();
