@@ -141,7 +141,7 @@ public sealed class CloseConfirmationTests : IDisposable {
         Assert.Contains(sheet, _viewModel.Sheets);
         Assert.True(sheet.HasUnsavedChanges);
         sheet.Rows[0].Cells[0].Expression = "5";
-        Assert.Equal(6d, total.Value);
+        Assert.Equal("6", total.Value);
         Assert.Equal(2, _dialogs.Asked.Count);
         Assert.Null(_dialogs.Asked[0].Error);
         Assert.NotNull(_dialogs.Asked[1].Error);

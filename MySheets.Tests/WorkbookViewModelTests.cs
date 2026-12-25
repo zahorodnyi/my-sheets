@@ -42,7 +42,7 @@ public sealed class WorkbookViewModelTests : IDisposable {
         Assert.Equal(["Sheet1", "My Budget"], _vm.Sheets.Select(sheet => sheet.Name));
         Assert.Equal(_vm.Workbook.Sheets, _vm.Sheets.Select(sheet => sheet.Worksheet));
         var total = _vm.Sheets[0].Rows[0].Cells[0];
-        Assert.Equal(5d, total.Value);
+        Assert.Equal("5", total.Value);
         await _vm.CloseSheetAsync(_vm.Sheets[1]);
         Assert.Equal("#ERROR!", total.Value);
         Assert.True(_vm.HasUnsavedChanges);
@@ -63,7 +63,7 @@ public sealed class WorkbookViewModelTests : IDisposable {
         first.Rows[0].Cells[0].Expression = "0";
         _vm.RenameSheet(source, "My Budget");
         first.Undo();
-        Assert.Equal(4d, first.Rows[0].Cells[0].Value);
+        Assert.Equal("4", first.Rows[0].Cells[0].Value);
         first.Undo();
         first.Redo();
         Assert.Equal("='My Budget'!A1", first.Rows[0].Cells[0].Expression);
