@@ -1,0 +1,49 @@
+using MySheets.Core.Domain;
+using MySheets.Core.IO;
+
+namespace MySheets.Tests;
+
+public sealed class WorkbookFileTests : IDisposable {
+    private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
+    private readonly FileService _files = new();
+
+    public void Dispose() => Directory.Delete(_directory, true);
+
+    [Theory]
+    [InlineData(".json")]
+    [InlineData(".xlsx")]
+    public void RoundTripIncludesNamesOrderFormulasStylesAndDimensions(string extension) {
+        var path = Path.Combine(_directory, "book" + extension);
+        var cell = new Cell(1, 2) { Expression = "42", IsBold = true };
+        var formula = new Cell(0, 0) { Expression = "='My Budget'!C2" };
+        _files.SaveWorkbook(path, [
+            ("Old", [], new(), new()),
+            ("My Budget", [], new(), new()),
+            ("Total", [], new(), new())
+        ]);
+        _files.SaveWorkbook(path, [
+            ("Total", [formula], new(), new()),
+            ("My Budget", [cell], new() { [1] = 32 }, new() { [2] = 98 }),
+            ("Empty", [], new(), new())
+        ]);
+
+        var sheets = _files.LoadWorkbook(path).Sheets;
+        Assert.Equal(["Total", "My Budget", "Empty"], sheets.Select(s => s.SheetName));
+        Assert.Equal(formula.Expression, Assert.Single(sheets[0].Cells).Expression);
+        var data = Assert.Single(sheets[1].Cells);
+        Assert.Equal((1, 2, "42", true), (data.Row, data.Col, data.Expression, data.IsBold));
+        Assert.Equal(32, sheets[1].RowHeights[1], 1);
+        Assert.Equal(98, sheets[1].ColumnWidths[2], 1);
+        Assert.Empty(sheets[2].Cells);
+    }
+
+    [Theory]
+    [InlineData("""[{"Row":0,"Col":0,"Expression":"x"}]""")]
+    [InlineData("""{"Cells":[{"Row":0,"Col":0,"Expression":"x"}]}""")]
+    public void LegacyJsonLoadsAsOneSheet(string content) {
+        var path = Path.Combine(_directory, "legacy.json");
+        File.WriteAllText(path, content);
+        var sheet = Assert.Single(_files.LoadWorkbook(path).Sheets);
+        Assert.Equal("x", Assert.Single(sheet.Cells).Expression);
+    }
+}
