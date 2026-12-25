@@ -64,7 +64,7 @@ public sealed class FormulaBarEditingTests : IDisposable {
 
         Press(PhysicalKey.Enter);
         Assert.Equal("=1+2", A1.Expression);
-        Assert.Equal(3d, A1.Value);
+        Assert.Equal("3", A1.Value);
         Assert.Same(Sheet.Rows[1].Cells[0], Sheet.SelectedCell);
         Assert.Equal(string.Empty, FormulaBar.Text);
 
@@ -305,9 +305,9 @@ public sealed class FormulaBarEditingTests : IDisposable {
     [AvaloniaTheory]
     [InlineData("IF", "1,TRUE,FALSE", "TRUE")]
     [InlineData("NOT", "TRUE", "FALSE")]
-    [InlineData("COUNTIF", "B1:B2,1", 0.0)]
-    [InlineData("MOD", "-7,3", 2.0)]
-    public void MenuFunctionStartsAnEditAndDisplaysTheResult(string name, string arguments, object expected) {
+    [InlineData("COUNTIF", "B1:B2,1", "0")]
+    [InlineData("MOD", "-7,3", "2")]
+    public void MenuFunctionStartsAnEditAndDisplaysTheResult(string name, string arguments, string expected) {
         InsertFunction(name);
         Assert.Equal($"={name}()", FormulaBar.Text);
         Assert.Equal(name.Length + 2, FloatingEditor.CaretIndex);

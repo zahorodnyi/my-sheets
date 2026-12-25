@@ -75,8 +75,7 @@ public class CellViewModel : ObservableObject
 
     public string NumberFormat => _model.NumberFormat;
 
-    public object Value => NumberFormat == SheetStyleDefaults.NumberFormat && _model.Value is double number
-        ? number : CellNumberFormatter.Format(_model);
+    public string Value => CellNumberFormatter.Format(_model);
 
     internal double? LiteralNumber => _model.Type == CellType.Number && _model.Value is double number && double.IsFinite(number)
         ? number : null;
