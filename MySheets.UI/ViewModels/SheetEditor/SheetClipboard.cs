@@ -17,6 +17,7 @@ internal sealed class InternalClipboardData
 internal sealed record CellSnapshot
 {
     public string Expression { get; init; } = string.Empty;
+    public string NumberFormat { get; init; } = SheetStyleDefaults.NumberFormat;
     public string BackgroundColor { get; init; } = SheetStyleDefaults.BackgroundColor;
     public string TextColor { get; init; } = SheetStyleDefaults.TextColor;
     public bool IsBold { get; init; }
@@ -28,6 +29,7 @@ internal sealed record CellSnapshot
     public static CellSnapshot From(CellViewModel cell) => new()
     {
         Expression = cell.Expression,
+        NumberFormat = cell.NumberFormat,
         BackgroundColor = cell.BackgroundColor,
         TextColor = cell.TextColor,
         IsBold = cell.IsBold,
@@ -40,6 +42,7 @@ internal sealed record CellSnapshot
     public void Apply(CellViewModel cell, string expression)
     {
         cell.Expression = expression;
+        cell.SetNumberFormat(NumberFormat);
         cell.SetBackgroundColor(BackgroundColor);
         cell.SetTextColor(TextColor);
         cell.IsBold = IsBold;

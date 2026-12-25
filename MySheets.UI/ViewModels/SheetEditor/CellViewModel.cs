@@ -73,7 +73,28 @@ public class CellViewModel : ObservableObject
         }
     }
 
-    public object? Value => _model.Value is bool flag ? (flag ? "TRUE" : "FALSE") : _model.Value;
+    public string NumberFormat => _model.NumberFormat;
+
+    public object Value => NumberFormat == SheetStyleDefaults.NumberFormat && _model.Value is double number
+        ? number : CellNumberFormatter.Format(_model);
+
+    internal double? LiteralNumber => _model.Type == CellType.Number && _model.Value is double number && double.IsFinite(number)
+        ? number : null;
+
+    public void SetNumberFormat(string format)
+    {
+        if (NumberFormat == format) return;
+
+        void Apply(string value)
+        {
+            _model.NumberFormat = value;
+            OnPropertyChanged(nameof(NumberFormat));
+            OnPropertyChanged(nameof(Value));
+        }
+
+        CaptureStyleChange(NumberFormat, format, Apply);
+        Apply(format);
+    }
 
     public bool IsBold
     {
@@ -259,6 +280,7 @@ public class CellViewModel : ObservableObject
         OnPropertyChanged(nameof(IsBold));
         OnPropertyChanged(nameof(IsItalic));
         OnPropertyChanged(nameof(Value));
+        OnPropertyChanged(nameof(NumberFormat));
         OnPropertyChanged(nameof(Expression));
         OnPropertyChanged(nameof(FontSize));
         OnPropertyChanged(nameof(FontWeight));
