@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Avalonia.Layout;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using MySheets.Core.Domain;
 using MySheets.Core.IO;
 using MySheets.UI.ViewModels.SheetEditor;
 
@@ -22,7 +23,15 @@ public partial class MainWindowViewModel : ObservableObject
     public const int MaxLoadedCells = 100_000;
 
     private readonly FileService _fileService;
-    private int _untitledCount = 1;
+    public Workbook Workbook { get; private set; } = new();
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(WindowTitle))]
+    private string? _workbookFilePath;
+
+    public string WindowTitle => WorkbookFilePath == null ? "MySheets" : $"{Path.GetFileName(WorkbookFilePath)} — MySheets";
+    public bool HasUnsavedChanges => _structureChanged || Sheets.Any(sheet => sheet.HasUnsavedChanges);
+    private bool _structureChanged;
     private CellViewModel? _observedCell;
     private bool _isConfirmingClose;
 
@@ -114,16 +123,25 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public void AddNewSheet()
     {
-        var newSheet = new SheetViewModel($"Sheet{_untitledCount++}");
+        var newSheet = new SheetViewModel(Workbook.AddSheet());
+        if (WorkbookFilePath != null) _structureChanged = true;
         Sheets.Add(newSheet);
         ActiveSheet = newSheet;
+    }
+
+    public void RenameSheet(SheetViewModel sheet, string name)
+    {
+        if (sheet.Name == name) return;
+        Workbook.RenameSheet(sheet.Worksheet, name);
+        sheet.NotifyNameChanged();
+        sheet.HasUnsavedChanges = true;
     }
 
     [RelayCommand]
     public async Task CloseSheetAsync(SheetViewModel sheet)
     {
         var previousSheet = ActiveSheet;
-        if (sheet == null || !await ConfirmCloseAsync([sheet]))
+        if (!Sheets.Contains(sheet) || (sheet.HasUnsavedChanges && !await ConfirmCloseAsync([sheet])))
         {
             return;
         }
@@ -135,8 +153,15 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    /// <summary>Asks about every sheet with unsaved changes. Returns false if any of them must stay open.</summary>
-    public Task<bool> ConfirmCloseAllAsync() => ConfirmCloseAsync(Sheets.ToList());
+    public Task<bool> ConfirmCloseAllAsync()
+    {
+        var dirty = Sheets.Where(sheet => sheet.HasUnsavedChanges).ToList();
+        if (HasUnsavedChanges && (Dialogs?.ConfirmsWholeWorkbook == true || _structureChanged))
+        {
+            return ConfirmCloseAsync([dirty.FirstOrDefault() ?? Sheets[0]]);
+        }
+        return ConfirmCloseAsync(dirty);
+    }
 
     private async Task<bool> ConfirmCloseAsync(IReadOnlyCollection<SheetViewModel> sheets)
     {
@@ -148,7 +173,7 @@ public partial class MainWindowViewModel : ObservableObject
         _isConfirmingClose = true;
         try
         {
-            foreach (var sheet in sheets.Where(sheet => sheet.HasUnsavedChanges))
+            foreach (var sheet in sheets)
             {
                 // Show the sheet the question is about.
                 ActiveSheet = sheet;
@@ -183,7 +208,8 @@ public partial class MainWindowViewModel : ObservableObject
 
             try
             {
-                var path = string.IsNullOrEmpty(sheet.FilePath) ? await Dialogs.PickSavePathAsync(sheet) : sheet.FilePath;
+                var path = Dialogs.ConfirmsWholeWorkbook ? WorkbookFilePath : sheet.FilePath;
+                if (string.IsNullOrEmpty(path)) path = await Dialogs.PickSavePathAsync(sheet);
                 if (path == null)
                 {
                     return false;
@@ -208,13 +234,15 @@ public partial class MainWindowViewModel : ObservableObject
 
         bool wasActive = ActiveSheet == sheet;
 
+        Workbook.RemoveSheet(sheet.Worksheet);
         Sheets.Remove(sheet);
-
         if (Sheets.Count == 0)
         {
+            WorkbookFilePath = null;
             ActiveSheet = null;
         }
-        else if (wasActive)
+        _structureChanged = WorkbookFilePath != null;
+        if (wasActive && Sheets.Count > 0)
         {
             int newIndex = Math.Min(index, Sheets.Count - 1);
             ActiveSheet = Sheets[newIndex];
@@ -347,63 +375,87 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public void SaveCurrentSheet()
     {
-        if (ActiveSheet != null && !string.IsNullOrEmpty(ActiveSheet.FilePath))
+        if ((WorkbookFilePath ?? ActiveSheet?.FilePath) is { Length: > 0 } path)
         {
-            SaveData(ActiveSheet.FilePath);
+            SaveData(path);
         }
     }
 
     public void SaveData(string path)
     {
-        if (ActiveSheet != null)
+        if (Sheets.Count == 0) return;
+        _fileService.SaveWorkbook(path, Sheets.Select(sheet => (
+            sheet.Name, sheet.Worksheet.Cells,
+            Enumerable.Range(0, sheet.Rows.Count).ToDictionary(i => i, i => sheet.Rows[i].Height),
+            Enumerable.Range(0, sheet.ColumnHeaders.Count).ToDictionary(i => i, i => sheet.ColumnHeaders[i].Width))));
+
+        WorkbookFilePath = path;
+        _structureChanged = false;
+        foreach (var sheet in Sheets)
         {
-            SaveSheet(ActiveSheet, path);
+            sheet.FilePath = path;
+            sheet.HasUnsavedChanges = false;
         }
     }
 
     public void SaveSheet(SheetViewModel sheet, string path)
     {
-        var rowHeights = new Dictionary<int, double>();
-        for (int i = 0; i < sheet.Rows.Count; i++)
-        {
-            rowHeights[i] = sheet.Rows[i].Height;
-        }
-
-        var colWidths = new Dictionary<int, double>();
-        for (int i = 0; i < sheet.ColumnHeaders.Count; i++)
-        {
-            colWidths[i] = sheet.ColumnHeaders[i].Width;
-        }
-
-        // The worksheet name only identifies a sheet within the file it was loaded from.
-        var worksheetName = IsSameFile(path, sheet.FilePath) ? sheet.WorksheetName : null;
-        sheet.WorksheetName = _fileService.Save(path, sheet.Worksheet.Cells, rowHeights, colWidths, worksheetName);
-
-        sheet.FilePath = path;
-        sheet.Name = System.IO.Path.GetFileNameWithoutExtension(path);
-        sheet.HasUnsavedChanges = false;
+        if (!Sheets.Contains(sheet)) throw new ArgumentException("This sheet is no longer open.");
+        SaveData(path);
     }
-
-    private static bool IsSameFile(string path, string? other) =>
-        other != null && string.Equals(
-            System.IO.Path.GetFullPath(path),
-            System.IO.Path.GetFullPath(other),
-            OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
 
     public void LoadData(string path)
     {
-        var sheetDto = _fileService.Load(path);
+        var data = _fileService.LoadWorkbook(path);
+        if (data.Sheets.Count == 0) throw new InvalidDataException("Empty workbook.");
 
-        var fileName = System.IO.Path.GetFileNameWithoutExtension(path);
-        var newSheet = new SheetViewModel(fileName);
+        // Validate the combined grid before constructing any cell controls or replacing the current tabs.
+        var workbook = new Workbook();
+        long remaining = MaxLoadedCells;
+        foreach (var dto in data.Sheets)
+        {
+            dto.Cells.RemoveAll(cell => cell.Row < 0 || cell.Col < 0);
+            var (rows, cols) = GridSize(dto);
+            if (rows > remaining / cols)
+            {
+                throw new SheetTooLargeException(
+                    $"This workbook is too large to open. MySheets can open up to {MaxLoadedCells:N0} cells across all sheets. " +
+                    "Clear any content or formatting far from your data, then try again.");
+            }
+            remaining -= rows * cols;
+            string? name = dto.SheetName;
+            if (name == null && data.Sheets.Count == 1)
+            {
+                string fileName = Path.GetFileNameWithoutExtension(path);
+                if (Workbook.IsValidSheetName(fileName)) name = fileName;
+            }
+            workbook.AddSheet(name);
+        }
 
-        var cells = sheetDto.Cells.Where(cell => cell.Row >= 0 && cell.Col >= 0).ToList();
-        int lastRow = cells.Select(cell => cell.Row).Concat(sheetDto.RowHeights.Keys).DefaultIfEmpty(-1).Max();
-        int lastCol = cells.Select(cell => cell.Col).Concat(sheetDto.ColumnWidths.Keys).DefaultIfEmpty(-1).Max();
-        EnsureLoadable(Math.Max(lastRow + 1L, newSheet.Rows.Count), Math.Max(lastCol + 1L, newSheet.ColumnHeaders.Count));
-        newSheet.EnsureGridSize(lastRow + 1, lastCol + 1);
+        var loaded = workbook.Sheets.Zip(data.Sheets, (worksheet, dto) => LoadSheet(worksheet, dto, path)).ToList();
+        ActiveSheet = null;
+        Sheets.Clear();
+        Workbook = workbook;
+        foreach (var sheet in loaded) Sheets.Add(sheet);
+        ActiveSheet = Sheets[^1];
+        WorkbookFilePath = path;
+        _structureChanged = false;
+    }
 
-        foreach (var cellDto in cells)
+    private static (long Rows, long Cols) GridSize(SheetDto dto)
+    {
+        int lastRow = dto.Cells.Select(cell => cell.Row).Concat(dto.RowHeights.Keys).DefaultIfEmpty(-1).Max();
+        int lastCol = dto.Cells.Select(cell => cell.Col).Concat(dto.ColumnWidths.Keys).DefaultIfEmpty(-1).Max();
+        return (Math.Max(lastRow + 1L, SheetViewModel.DefaultRows), Math.Max(lastCol + 1L, SheetViewModel.DefaultColumns));
+    }
+
+    private static SheetViewModel LoadSheet(Worksheet worksheet, SheetDto sheetDto, string path)
+    {
+        var newSheet = new SheetViewModel(worksheet);
+        var (rows, cols) = GridSize(sheetDto);
+        newSheet.EnsureGridSize((int)rows, (int)cols);
+
+        foreach (var cellDto in sheetDto.Cells)
         {
             var cell = newSheet.Worksheet.GetCell(cellDto.Row, cellDto.Col);
 
@@ -443,21 +495,7 @@ public partial class MainWindowViewModel : ObservableObject
         }
 
         newSheet.FilePath = path;
-        newSheet.WorksheetName = sheetDto.SheetName;
         newSheet.HasUnsavedChanges = false;
-        Sheets.Add(newSheet);
-        ActiveSheet = newSheet;
-    }
-
-    private static void EnsureLoadable(long rows, long cols)
-    {
-        // Dividing keeps the check safe for coordinates whose product would overflow.
-        if (rows > MaxLoadedCells / cols)
-        {
-            throw new SheetTooLargeException(
-                $"This sheet is too large to open. Its data and formatting span {rows:N0} rows × {cols:N0} columns, " +
-                $"and MySheets can open up to {MaxLoadedCells:N0} cells. " +
-                "Clear any content or formatting far from your data, then try again.");
-        }
+        return newSheet;
     }
 }

@@ -13,6 +13,8 @@ namespace MySheets.UI.ViewModels.SheetEditor;
 
 public partial class SheetViewModel : ObservableObject
 {
+    internal const int DefaultRows = 50;
+    internal const int DefaultColumns = 25;
     private const double DefaultRowHeight = 25;
     private const double RowHeightPerFontSize = 1.4;
 
@@ -33,12 +35,10 @@ public partial class SheetViewModel : ObservableObject
     private int _currentRow;
     private int _currentCol;
 
-    [ObservableProperty] private string _name;
+    public string Name => Worksheet.Name;
+    internal void NotifyNameChanged() => OnPropertyChanged(nameof(Name));
     [ObservableProperty] private string? _filePath;
     [ObservableProperty] private bool _hasUnsavedChanges;
-
-    /// <summary>Worksheet inside the .xlsx file at <see cref="FilePath"/> that this sheet is stored in.</summary>
-    public string? WorksheetName { get; set; }
 
     [ObservableProperty] private double _selectionX;
     [ObservableProperty] private double _selectionY;
@@ -61,16 +61,17 @@ public partial class SheetViewModel : ObservableObject
     public ObservableCollection<ColumnViewModel> ColumnHeaders { get; }
     public ObservableCollection<RowViewModel> Rows { get; }
 
-    public SheetViewModel(string name)
+    public SheetViewModel(string name) : this(new Workbook().AddSheet(name)) { }
+
+    internal SheetViewModel(Worksheet worksheet)
     {
-        Name = name;
-        Worksheet = new Worksheet();
+        Worksheet = worksheet;
         History = new UndoRedoManager(100);
 
         ColumnHeaders = new ObservableCollection<ColumnViewModel>();
         Rows = new ObservableCollection<RowViewModel>();
 
-        EnsureGridSize(50, 25);
+        EnsureGridSize(DefaultRows, DefaultColumns);
 
         Worksheet.CellStateChanged += OnCellStateChanged;
         History.StateChanged += (s, e) =>

@@ -40,9 +40,12 @@ public sealed class Workbook {
         RefreshReferences(newName, oldName);
     }
 
+    public static bool IsValidSheetName(string name) =>
+        !string.IsNullOrWhiteSpace(name) && name.Length <= 31 && name.AsSpan().IndexOfAny("[]:*?/\\") < 0
+        && !name.StartsWith('\'') && !name.EndsWith('\'');
+
     private void ValidateName(string name, Worksheet? current = null) {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 31 || name.IndexOfAny("[]:*?/\\".ToCharArray()) >= 0
-            || name.StartsWith('\'') || name.EndsWith('\'')) {
+        if (!IsValidSheetName(name)) {
             throw new ArgumentException("Use 1–31 characters, no []:*?/\\ and no leading or trailing apostrophe.");
         }
         if (GetSheet(name) is { } other && other != current) {

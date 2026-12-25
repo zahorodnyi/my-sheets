@@ -16,8 +16,14 @@ internal static partial class FormulaReferenceHelper
             return null;
         }
         caret = Math.Clamp(caret, 0, text.Length);
-        // Escaped quotes occur in pairs, so only an odd count leaves a literal open.
-        if (text.AsSpan(0, caret).Count('"') % 2 != 0)
+        // Both text and quoted sheet names escape their delimiter by doubling it.
+        char quote = '\0';
+        foreach (char c in text.AsSpan(0, caret))
+        {
+            if (c == quote) quote = '\0';
+            else if (quote == '\0' && c is '"' or '\'') quote = c;
+        }
+        if (quote != '\0')
         {
             return null;
         }
@@ -45,7 +51,8 @@ internal static partial class FormulaReferenceHelper
         {
             end++;
         }
-        if (!ReferencePattern().IsMatch(text.AsSpan(start, end - start)))
+        // Never replace a sheet name that itself looks like an address (e.g. Sheet2).
+        if ((end < text.Length && text[end] == '!') || !ReferencePattern().IsMatch(text.AsSpan(start, end - start)))
         {
             return null;
         }
