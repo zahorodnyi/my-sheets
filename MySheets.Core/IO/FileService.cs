@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using ClosedXML.Excel;
 using MySheets.Core.Domain;
 
@@ -111,7 +112,7 @@ public class FileService {
             xlCell.Style = XLWorkbook.DefaultStyle;
             xlCell.Style.Font.FontName = fontName;
             WriteContent(xlCell, cell);
-            if (cell.NumberFormat != CellDefaults.NumberFormat) {
+            if (CanWriteNumberFormat(cell)) {
                 xlCell.Style.NumberFormat.Format = cell.NumberFormat;
             }
 
@@ -175,6 +176,22 @@ public class FileService {
             .ToDictionary(format => (format.Row, format.Col));
         worksheet.Clear(XLClearOptions.Contents | XLClearOptions.NormalFormats);
         return worksheet;
+    }
+
+    private static bool CanWriteNumberFormat(Cell cell) {
+        if (cell.NumberFormat == CellDefaults.NumberFormat || cell.Type == CellType.Time) return false;
+        if (cell.Type is not (CellType.Number or CellType.Date)) return true;
+
+        // Excel stores dates and times as numbers. ClosedXML infers the type from the first
+        // format token outside quoted units, colors and locales. Keep elapsed time tokens like [h].
+        string pattern = Regex.Replace(cell.NumberFormat.ToLowerInvariant(), @"""[^""]*""|\[(?![hms]+\])[^\]]*\]", "");
+        int first = pattern.AsSpan().IndexOfAny("0#?ymdhs[");
+        if (cell.Type == CellType.Number) return first < 0 || pattern[first] is '0' or '#' or '?';
+        if (first < 0) return false;
+
+        // The m in mm:ss stands for minutes.
+        return pattern[first] is 'd' or 'y' ||
+            pattern[first] == 'm' && !pattern.AsSpan(first).TrimStart('m').StartsWith(":s");
     }
 
     private static void WriteContent(IXLCell xlCell, Cell cell) {
