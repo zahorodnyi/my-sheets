@@ -84,13 +84,19 @@ public sealed class WorkbookViewModelTests : IDisposable {
         Assert.Null(_vm.WorkbookFilePath);
     }
 
-    [AvaloniaFact]
-    public void DoubleClickRenameRejectsDuplicatesAndUpdatesTheTab() {
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void DoubleClickRenameRejectsDuplicatesAndSupportsEscape(bool cancel) {
         _vm.AddNewSheet();
         var window = new MainWindow { DataContext = _vm, Width = 1000, Height = 600 };
         window.Show();
         try {
+            _vm.ActiveSheet!.StartSelection(0, 0);
             Dispatcher.UIThread.RunJobs();
+            var view = window.GetVisualDescendants().OfType<SheetView>().Single();
+            var handle = view.FindControl<Border>("FillHandle")!;
+            Assert.True(handle.IsVisible);
             AvaloniaHeadlessPlatform.ForceRenderTimerTick();
             var tab = window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "Sheet2");
             var point = tab.TranslatePoint(new Point(5, 5), window)!.Value;
@@ -101,18 +107,21 @@ public sealed class WorkbookViewModelTests : IDisposable {
             }
             Dispatcher.UIThread.RunJobs();
             var dialog = Assert.IsType<RenameSheetDialog>(Assert.Single(window.OwnedWindows));
-            void Rename(string value) {
-                dialog.FindControl<TextBox>("SheetName")!.Text = value;
-                dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-                Dispatcher.UIThread.RunJobs();
-            }
-            Rename("sheet1");
+            Assert.False(handle.IsVisible);
+            var input = dialog.FindControl<TextBox>("SheetName")!;
+            input.Text = "sheet1";
+            dialog.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Assert.True(dialog.FindControl<TextBlock>("Error")!.IsVisible);
             Assert.Equal("Sheet2", tab.Text);
-            Rename("Q1 Budget");
+
+            input.Text = "Q1 Budget";
+            dialog.KeyPressQwerty(cancel ? PhysicalKey.Escape : PhysicalKey.Enter, RawInputModifiers.None);
+            Dispatcher.UIThread.RunJobs();
             Assert.Empty(window.OwnedWindows);
-            Assert.Equal("Q1 Budget", tab.Text);
-            Assert.True(_vm.HasUnsavedChanges);
+            Assert.Equal(cancel ? "Sheet2" : "Q1 Budget", tab.Text);
+            Assert.Equal(!cancel, _vm.HasUnsavedChanges);
+            Assert.True(handle.IsVisible);
         }
         finally {
             window.DataContext = null;
