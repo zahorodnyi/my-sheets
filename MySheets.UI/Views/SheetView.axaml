@@ -103,7 +103,7 @@
                                                     Background="{Binding Background}"/>
 
                                             <Panel ClipToBounds="False">
-                                                <TextBlock Text="{Binding Value, ConverterCulture={x:Static globalization:CultureInfo.InvariantCulture}}"
+                                                <TextBlock Text="{Binding Value, StringFormat='{}{0}', ConverterCulture={x:Static globalization:CultureInfo.InvariantCulture}}"
                                                            Foreground="{Binding Foreground}"
                                                            FontSize="{Binding FontSize}"
                                                            FontWeight="{Binding FontWeight}"
