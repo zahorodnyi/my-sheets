@@ -29,6 +29,22 @@ public class NumberFormatEditingTests {
     }
 
     [Fact]
+    public void DecimalButtonsStartFromEachGeneralValueIncludingFormulaResults() {
+        A1.Expression = "5";
+        B1.Expression = "=3.14159";
+        Sheet.StartSelection(0, 0);
+        Sheet.UpdateSelection(0, 1);
+
+        _window.IncreaseDecimalsCommand.Execute(null);
+        Assert.Equal("5.0", A1.Value);
+        Assert.Equal("3.141590", B1.Value);
+        Sheet.Undo();
+        _window.DecreaseDecimalsCommand.Execute(null);
+        Assert.Equal("5", A1.Value);
+        Assert.Equal("3.1416", B1.Value);
+    }
+
+    [Fact]
     public void EachCommandIsOneUndoStepForTheSelection() {
         A1.SetNumberFormat("0%");
         B1.SetNumberFormat("€#,##0.0");

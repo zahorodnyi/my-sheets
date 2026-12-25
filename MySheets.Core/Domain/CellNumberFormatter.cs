@@ -35,14 +35,22 @@ public static partial class CellNumberFormatter {
         return cell.Value is bool result ? CellLiteral.Format(result) : cell.Value?.ToString() ?? string.Empty;
     }
 
-    public static string AdjustDecimals(string currentFormat, int delta) {
+    public static string AdjustDecimals(string currentFormat, int delta, object? value = null) {
         if (delta == 0) return currentFormat;
-        if (currentFormat == CellDefaults.NumberFormat) currentFormat = delta > 0 ? "0.0" : "0.00";
-        var match = NumericFormat().Match(currentFormat);
+        bool general = currentFormat == CellDefaults.NumberFormat;
+        var match = NumericFormat().Match(general ? "0" : currentFormat);
         if (!match.Success) return currentFormat;
 
-        int places = (int)Math.Clamp(match.Groups["fraction"].Length + (long)delta, 0, 10);
+        int basePlaces = general ? GeneralDecimalPlaces(value) : match.Groups["fraction"].Length;
+        int places = (int)Math.Clamp(basePlaces + (long)delta, 0, 10);
         string fraction = places == 0 ? "" : "." + new string('0', places);
         return match.Groups["whole"].Value + fraction + match.Groups["percent"].Value;
+    }
+
+    private static int GeneralDecimalPlaces(object? value) {
+        if (value is not double number || !double.IsFinite(number)) return 0;
+        string text = number.ToString(CultureInfo.InvariantCulture);
+        int point = text.IndexOf('.');
+        return point < 0 || text.Contains('E', StringComparison.OrdinalIgnoreCase) ? 0 : text.Length - point - 1;
     }
 }
