@@ -49,7 +49,15 @@ public class Cell {
         }
         set => _value = value;
     }
-    public string NumberFormat { get; set; } = CellDefaults.NumberFormat;
+
+    // Saving over a workbook must distinguish an explicit reset to General from an untouched format.
+    private string? _numberFormat;
+    internal bool HasExplicitNumberFormat => _numberFormat != null;
+    public string NumberFormat {
+        get => _numberFormat ?? CellDefaults.NumberFormat;
+        set => _numberFormat = value;
+    }
+
     public double FontSize { get; set; } = CellDefaults.FontSize;
     public bool IsBold { get; set; }
     public bool IsItalic { get; set; }

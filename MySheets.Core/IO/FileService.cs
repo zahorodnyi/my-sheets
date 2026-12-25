@@ -16,7 +16,8 @@ public record CellDto(
     string TextColor,
     string BackgroundColor,
     string BorderThickness,
-    string TextAlignment
+    string TextAlignment,
+    string? NumberFormat = null
 );
 
 public class SheetDto {
@@ -40,6 +41,7 @@ public class FileService {
 
     private static bool ShouldSave(Cell cell) =>
         cell.Expression.Length > 0 || cell.IsBold || cell.IsItalic ||
+        cell.NumberFormat != CellDefaults.NumberFormat ||
         cell.FontSize != CellDefaults.FontSize ||
         cell.TextColor != CellDefaults.TextColor ||
         cell.BackgroundColor != CellDefaults.BackgroundColor ||
@@ -68,7 +70,8 @@ public class FileService {
                     c.TextColor,
                     c.BackgroundColor,
                     c.BorderThickness,
-                    c.TextAlignment
+                    c.TextAlignment,
+                    c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat
                 )).ToList();
 
             var sheetData = new SheetDto {
@@ -98,13 +101,19 @@ public class FileService {
         }
 
         var fontName = worksheet.Style.Font.FontName;
-        foreach (var cell in cells.Where(ShouldSave)) {
+        foreach (var cell in cells) {
+            if (cell.HasExplicitNumberFormat) numberFormats.Remove((cell.Row + 1, cell.Col + 1));
+            if (!ShouldSave(cell)) continue;
+
             var xlCell = worksheet.Cell(cell.Row + 1, cell.Col + 1);
             // Sheet, row and column styles survive clearing; cells must not inherit them.
             // The font name is kept because MySheets does not model it.
             xlCell.Style = XLWorkbook.DefaultStyle;
             xlCell.Style.Font.FontName = fontName;
             WriteContent(xlCell, cell);
+            if (cell.NumberFormat != CellDefaults.NumberFormat) {
+                xlCell.Style.NumberFormat.Format = cell.NumberFormat;
+            }
 
             if (cell.IsBold) xlCell.Style.Font.Bold = true;
             if (cell.IsItalic) xlCell.Style.Font.Italic = true;
@@ -135,7 +144,7 @@ public class FileService {
             }
         }
 
-        foreach (var format in numberFormats) {
+        foreach (var format in numberFormats.Values) {
             format.Restore(worksheet);
         }
 
@@ -143,7 +152,8 @@ public class FileService {
         return worksheet.Name;
     }
 
-    private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string? sheetName, out List<SavedNumberFormat> numberFormats) {
+    private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string? sheetName,
+        out Dictionary<(int Row, int Col), SavedNumberFormat> numberFormats) {
         numberFormats = [];
         if (string.IsNullOrWhiteSpace(sheetName)) sheetName = null;
         if (workbook.Worksheets.Count == 0) return workbook.Worksheets.Add(sheetName ?? DefaultSheetName);
@@ -158,11 +168,11 @@ public class FileService {
             return workbook.Worksheets.Add(sheetName, 1);
         }
 
-        // MySheets does not model number formats, comments, merges or validation, so keep them.
+        // Preserve formats that were not loaded into the model, including Excel date and time IDs.
         numberFormats = worksheet.CellsUsed(ReadOptions)
             .Where(cell => cell.Style.NumberFormat.NumberFormatId != 0)
             .Select(SavedNumberFormat.From)
-            .ToList();
+            .ToDictionary(format => (format.Row, format.Col));
         worksheet.Clear(XLClearOptions.Contents | XLClearOptions.NormalFormats);
         return worksheet;
     }
@@ -274,10 +284,24 @@ public class FileService {
                 thickness == "0,0,0,0" ? CellDefaults.BorderThickness : thickness,
                 style.Alignment.Horizontal == XLAlignmentHorizontalValues.General
                     ? CellDefaults.TextAlignment
-                    : style.Alignment.Horizontal.ToString()
+                    : style.Alignment.Horizontal.ToString(),
+                ReadNumberFormat(style.NumberFormat)
             ));
         }
         return result;
+    }
+
+    private static string? ReadNumberFormat(IXLNumberFormat format) {
+        // ClosedXML leaves Format empty for built-in Excel formats.
+        return (XLPredefinedFormat.Number)format.NumberFormatId switch {
+            XLPredefinedFormat.Number.Integer => "0",
+            XLPredefinedFormat.Number.Precision2 => "0.00",
+            XLPredefinedFormat.Number.IntegerWithSeparator => "#,##0",
+            XLPredefinedFormat.Number.Precision2WithSeparator => "#,##0.00",
+            XLPredefinedFormat.Number.PercentInteger => "0%",
+            XLPredefinedFormat.Number.PercentPrecision2 => "0.00%",
+            _ => format.Format is "" or CellDefaults.NumberFormat ? null : format.Format
+        };
     }
 
     private static string ReadExpression(IXLCell cell) {
