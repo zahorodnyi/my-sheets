@@ -18,7 +18,6 @@ namespace MySheets.UI.Views;
 public partial class MainWindow : Window, IUnsavedChangesDialogs
 {
     private bool _isCloseConfirmed;
-    public bool ConfirmsWholeWorkbook => true;
 
     internal TextBox FormulaBarControl => FormulaBar;
     internal bool IsSheetBlocked => FileErrorPopup.IsVisible || OwnedWindows.Count > 0;
@@ -77,14 +76,15 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs
         }
     }
 
-    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError)
+    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError, bool removingSheet = false)
     {
         if (WindowState == WindowState.Minimized)
         {
             WindowState = WindowState.Normal;
         }
         var file = Path.GetFileName((DataContext as MainWindowViewModel)?.WorkbookFilePath) ?? "Untitled workbook";
-        return ShowSheetDialogAsync<UnsavedChangesChoice>(new UnsavedChangesDialog(file, saveError));
+        var dialog = new UnsavedChangesDialog(file, saveError, removingSheet ? sheet.Name : null);
+        return ShowSheetDialogAsync<UnsavedChangesChoice>(dialog);
     }
 
     private async Task<T> ShowSheetDialogAsync<T>(Window dialog)

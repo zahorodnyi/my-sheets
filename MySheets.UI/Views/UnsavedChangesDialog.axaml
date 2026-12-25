@@ -11,7 +11,7 @@
 
     <StackPanel Margin="20" Spacing="15">
         <TextBlock x:Name="Question" TextWrapping="Wrap" FontWeight="Bold" FontSize="16" Foreground="#333333"/>
-        <TextBlock Text="Your changes will be lost if you don't save them."
+        <TextBlock x:Name="Details" Text="Your changes will be lost if you don't save them."
                    TextWrapping="Wrap" FontSize="14" Foreground="#333333"/>
         <TextBlock x:Name="SaveError" IsVisible="False" TextWrapping="Wrap" FontSize="14" Foreground="#D93025"/>
 

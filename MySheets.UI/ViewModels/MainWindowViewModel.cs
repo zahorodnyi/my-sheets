@@ -142,112 +142,69 @@ public partial class MainWindowViewModel : ObservableObject
     [RelayCommand]
     public async Task CloseSheetAsync(SheetViewModel sheet)
     {
-        var previousSheet = ActiveSheet;
-        if (!Sheets.Contains(sheet) || (sheet.HasUnsavedChanges && !await ConfirmCloseAsync([sheet])))
-        {
-            return;
-        }
+        if (_isConfirmingClose || !Sheets.Contains(sheet)) return;
 
-        RemoveSheet(sheet);
-        if (previousSheet != null && Sheets.Contains(previousSheet))
-        {
-            ActiveSheet = previousSheet;
-        }
-    }
+        bool removingSheet = Sheets.Count > 1;
+        bool needsConfirmation = removingSheet ? sheet.HasUnsavedChanges : HasUnsavedChanges;
+        var choice = needsConfirmation
+            ? await SaveOrDiscardAsync(sheet, removingSheet)
+            : UnsavedChangesChoice.Discard;
+        if (choice == UnsavedChangesChoice.Cancel) return;
 
-    public Task<bool> ConfirmCloseAllAsync()
-    {
-        var dirty = Sheets.Where(sheet => sheet.HasUnsavedChanges).ToList();
-        if (HasUnsavedChanges && (Dialogs?.ConfirmsWholeWorkbook == true || _structureChanged))
-        {
-            return ConfirmCloseAsync([dirty.FirstOrDefault() ?? Sheets[0]]);
-        }
-        return ConfirmCloseAsync(dirty);
-    }
-
-    private async Task<bool> ConfirmCloseAsync(IReadOnlyCollection<SheetViewModel> sheets)
-    {
-        if (_isConfirmingClose)
-        {
-            return false;
-        }
-
-        _isConfirmingClose = true;
-        try
-        {
-            foreach (var sheet in sheets)
-            {
-                // Show the sheet the question is about.
-                ActiveSheet = sheet;
-                if (!await SaveOrDiscardAsync(sheet))
-                {
-                    return false;
-                }
-            }
-            return true;
-        }
-        finally
-        {
-            _isConfirmingClose = false;
-        }
-    }
-
-    private async Task<bool> SaveOrDiscardAsync(SheetViewModel sheet)
-    {
-        if (Dialogs == null)
-        {
-            return false;
-        }
-
-        string? saveError = null;
-        while (true)
-        {
-            var choice = await Dialogs.AskToSaveAsync(sheet, saveError);
-            if (choice != UnsavedChangesChoice.Save)
-            {
-                return choice == UnsavedChangesChoice.Discard;
-            }
-
-            try
-            {
-                var path = Dialogs.ConfirmsWholeWorkbook ? WorkbookFilePath : sheet.FilePath;
-                if (string.IsNullOrEmpty(path)) path = await Dialogs.PickSavePathAsync(sheet);
-                if (path == null)
-                {
-                    return false;
-                }
-                SaveSheet(sheet, path);
-                return true;
-            }
-            catch (Exception ex)
-            {
-                saveError = ex.Message;
-            }
-        }
-    }
-
-    private void RemoveSheet(SheetViewModel sheet)
-    {
         int index = Sheets.IndexOf(sheet);
-        if (index == -1)
-        {
-            return;
-        }
-
         bool wasActive = ActiveSheet == sheet;
-
         Workbook.RemoveSheet(sheet.Worksheet);
-        Sheets.Remove(sheet);
+        Sheets.RemoveAt(index);
         if (Sheets.Count == 0)
         {
             WorkbookFilePath = null;
             ActiveSheet = null;
         }
-        _structureChanged = WorkbookFilePath != null;
-        if (wasActive && Sheets.Count > 0)
+        else if (wasActive)
         {
-            int newIndex = Math.Min(index, Sheets.Count - 1);
-            ActiveSheet = Sheets[newIndex];
+            ActiveSheet = Sheets[Math.Min(index, Sheets.Count - 1)];
+        }
+        _structureChanged = WorkbookFilePath != null && choice != UnsavedChangesChoice.Save;
+    }
+
+    public async Task<bool> ConfirmCloseAllAsync()
+    {
+        if (!HasUnsavedChanges) return true;
+        return await SaveOrDiscardAsync(ActiveSheet ?? Sheets[0]) != UnsavedChangesChoice.Cancel;
+    }
+
+    private async Task<UnsavedChangesChoice> SaveOrDiscardAsync(SheetViewModel sheet, bool removingSheet = false)
+    {
+        if (_isConfirmingClose || Dialogs == null) return UnsavedChangesChoice.Cancel;
+
+        _isConfirmingClose = true;
+        try
+        {
+            string? saveError = null;
+            while (true)
+            {
+                var choice = await Dialogs.AskToSaveAsync(sheet, saveError, removingSheet);
+                if (choice != UnsavedChangesChoice.Save) return choice;
+
+                try
+                {
+                    var path = WorkbookFilePath ?? sheet.FilePath;
+                    if (string.IsNullOrEmpty(path)) path = await Dialogs.PickSavePathAsync(sheet);
+                    if (path == null) return UnsavedChangesChoice.Cancel;
+
+                    // Write the intended tabs first. A failed save must leave the sheet and its links intact.
+                    SaveWorkbook(path, removingSheet ? sheet : null);
+                    return UnsavedChangesChoice.Save;
+                }
+                catch (Exception ex)
+                {
+                    saveError = ex.Message;
+                }
+            }
+        }
+        finally
+        {
+            _isConfirmingClose = false;
         }
     }
 
@@ -383,17 +340,20 @@ public partial class MainWindowViewModel : ObservableObject
         }
     }
 
-    public void SaveData(string path)
+    public void SaveData(string path) => SaveWorkbook(path, null);
+
+    private void SaveWorkbook(string path, SheetViewModel? excluded)
     {
         if (Sheets.Count == 0) return;
-        _fileService.SaveWorkbook(path, Sheets.Select(sheet => (
+        var tabs = Sheets.Where(sheet => sheet != excluded);
+        _fileService.SaveWorkbook(path, tabs.Select(sheet => (
             sheet.Name, sheet.Worksheet.Cells,
             Enumerable.Range(0, sheet.Rows.Count).ToDictionary(i => i, i => sheet.Rows[i].Height),
             Enumerable.Range(0, sheet.ColumnHeaders.Count).ToDictionary(i => i, i => sheet.ColumnHeaders[i].Width))));
 
         WorkbookFilePath = path;
         _structureChanged = false;
-        foreach (var sheet in Sheets)
+        foreach (var sheet in tabs)
         {
             sheet.FilePath = path;
             sheet.HasUnsavedChanges = false;
@@ -439,7 +399,7 @@ public partial class MainWindowViewModel : ObservableObject
         Sheets.Clear();
         Workbook = workbook;
         foreach (var sheet in loaded) Sheets.Add(sheet);
-        ActiveSheet = Sheets[^1];
+        ActiveSheet = Sheets[0];
         WorkbookFilePath = path;
         _structureChanged = false;
     }

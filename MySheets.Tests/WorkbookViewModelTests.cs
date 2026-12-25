@@ -38,6 +38,7 @@ public sealed class WorkbookViewModelTests : IDisposable {
         _vm.SaveCurrentSheet();
         _vm.LoadData(path);
         Assert.False(_vm.HasUnsavedChanges);
+        Assert.Same(_vm.Sheets[0], _vm.ActiveSheet);
         Assert.Equal(["Sheet1", "My Budget"], _vm.Sheets.Select(sheet => sheet.Name));
         Assert.Equal(_vm.Workbook.Sheets, _vm.Sheets.Select(sheet => sheet.Worksheet));
         var total = _vm.Sheets[0].Rows[0].Cells[0];
