@@ -59,7 +59,7 @@ internal static partial class FormulaReferenceHelper
         return (start, end - start);
     }
 
-    private static bool IsReferenceChar(char value) => char.IsLetterOrDigit(value) || value is '$' or ':';
+    private static bool IsReferenceChar(char value) => char.IsLetterOrDigit(value) || value is '$' or ':' or '_' or '.';
 
     public static (string Text, int Caret) Replace(string text, (int Start, int Length) token,
         int anchorRow, int anchorCol, int row, int col)

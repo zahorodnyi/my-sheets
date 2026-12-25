@@ -18,8 +18,26 @@ public static partial class CellReferenceUtility {
     internal static string UnquoteSheetName(string name) =>
         name.StartsWith('\'') ? name[1..^1].Replace("''", "'") : name;
 
-    internal static string FormatSheetName(string name) =>
-        Regex.IsMatch(name, @"\A[\p{L}_][\w.]*\z") ? name : "'" + name.Replace("'", "''") + "'";
+    [GeneratedRegex(@"\A[\p{L}_][\w.]*\z")]
+    private static partial Regex IdentifierRegex();
+
+    [GeneratedRegex(@"\A(?:R[0-9]*C[0-9]*|TRUE|FALSE)\z", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex ReservedNameRegex();
+
+    [GeneratedRegex(@"\A[A-Za-z]{1,3}[1-9][0-9]{0,6}\z")]
+    private static partial Regex ExcelAddressRegex();
+
+    internal static string FormatSheetName(string name) {
+        // Only A1 through XFD1048576 are Excel addresses. Sheet1 is an ordinary identifier.
+        bool address = ExcelAddressRegex().IsMatch(name)
+            && ParseReference(name) is { Row: < 1_048_576, Col: < 16_384 };
+        return address || ReservedNameRegex().IsMatch(name) || !IdentifierRegex().IsMatch(name)
+            ? "'" + name.Replace("'", "''") + "'" : name;
+    }
+
+    internal static string QuoteSheetNamesForExcel(string formula) =>
+        SheetPrefixRegex().Replace(formula, match => match.Value[0] is '"' or '\''
+            ? match.Value : FormatSheetName(match.Value[..^1]) + "!");
 
     internal static bool ReferencesSheet(string formula, string name) =>
         SheetPrefixRegex().Matches(formula).Any(match => IsSheetPrefix(match, name));

@@ -11,6 +11,15 @@ public class FormulaReferenceHelperTests {
     }
 
     [Theory]
+    [InlineData("=Q1_2026!A1")]
+    [InlineData("=Q1.2026!A1")]
+    [InlineData("=A1_Data!B2")]
+    public void AddressLikePartsOfSheetNamesAreNotReplacementTargets(string formula) {
+        Assert.Null(FormulaReferenceHelper.GetTokenContext(formula, 3));
+        Assert.Equal((formula.Length - 2, 2), FormulaReferenceHelper.GetTokenContext(formula, formula.Length));
+    }
+
+    [Theory]
     [InlineData("=A1<")]
     [InlineData("=A1> ")]
     [InlineData("=A1^")]
