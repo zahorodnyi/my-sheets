@@ -106,6 +106,20 @@ public class WorkbookTests {
         Assert.Equal("=SUM(Budget!A1:A5)+Budget!$A$1&\"Sheet2!A1\"", cell.Expression);
     }
 
+    [Theory]
+    [InlineData("=COUNT(Missing!A1)")]
+    [InlineData("=COUNTA(Missing!A1:A2)")]
+    [InlineData("=COUNTIF(Missing!A1:A2,1)")]
+    [InlineData("=SUMIF(B1:B2,1,Missing!A1:A2)")]
+    public void AggregatesReportMissingSourcesEvenWhenIgnoringCellErrors(string formula) {
+        var book = new Workbook();
+        var sheet = book.AddSheet();
+        sheet.SetCell(0, 0, formula);
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
+        book.AddSheet("Missing");
+        Assert.Equal(0d, sheet.GetCell(0, 0).Value);
+    }
+
     [Fact]
     public void MissingReferencesRecoverOnAddOrRenameAndDisconnectOnRemoval() {
         var book = new Workbook();
