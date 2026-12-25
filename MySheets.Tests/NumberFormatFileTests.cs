@@ -17,7 +17,9 @@ public class NumberFormatFileTests {
                 new(0, 1) { Expression = "=A1*2", NumberFormat = "₴#,##0.00" },
                 new(0, 2) { Expression = "2026-12-25", NumberFormat = "dd/MM/yyyy" },
                 new(0, 3) { NumberFormat = "#,##0.00" },
-                new(0, 4) { Expression = "42", NumberFormat = "0.000;[Red]-0.000" }
+                new(0, 4) { Expression = "42", NumberFormat = "0.000;[Red]-0.000" },
+                new(0, 5) { Expression = "12", NumberFormat = "[Red]0.0 \"days\"" },
+                new(0, 6) { Expression = "2026-12-25 10:20:30", NumberFormat = "mm/dd/yyyy hh:mm:ss" }
             ];
             new FileService().Save(path, cells, new(), new());
             var window = new MainWindowViewModel();
@@ -30,6 +32,60 @@ public class NumberFormatFileTests {
             }
             Assert.False(sheet.HasUnsavedChanges);
             Assert.False(sheet.History.CanUndo);
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    [Theory]
+    [InlineData("2026-12-25", "0%")]
+    [InlineData("2026-12-25", "hh:mm:ss")]
+    [InlineData("2026-12-25", "mm:ss")]
+    [InlineData("2026-12-25", "[m]")]
+    [InlineData("10:20:30", "0.00")]
+    [InlineData("10:20:30", "dd/MM/yyyy")]
+    [InlineData("5", "dd-mmm-yyyy")]
+    [InlineData("5", "mm:ss")]
+    [InlineData("5", "[h]:mm:ss")]
+    [InlineData("5", "[h]")]
+    public void IncompatibleExcelFormatsCannotChangeValues(string expression, string format) {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+        try {
+            var service = new FileService();
+            var cell = new Cell(0, 0) { Expression = expression, NumberFormat = format };
+            service.Save(path, [cell], new(), new());
+            var loaded = Assert.Single(service.Load(path).Cells);
+            Assert.Equal(expression, loaded.Expression);
+            Assert.Null(loaded.NumberFormat);
+        }
+        finally {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void ReplacingAnImportedDateWithANumberRemovesTheExcelDateFormat() {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+        try {
+            using (var workbook = new XLWorkbook()) {
+                var date = workbook.AddWorksheet("Data").Cell("A1");
+                date.Value = new DateTime(2026, 12, 25);
+                date.Style.NumberFormat.Format = "yyyy-mm-dd";
+                workbook.SaveAs(path);
+            }
+
+            var window = new MainWindowViewModel();
+            window.LoadData(path);
+            var cell = window.ActiveSheet!.Rows[0].Cells[0];
+            Assert.Equal("yyyy-mm-dd", cell.NumberFormat);
+            cell.Expression = "5";
+            window.SaveData(path);
+            window.LoadData(path);
+            var saved = window.ActiveSheet!.Worksheet.GetCell(0, 0);
+            Assert.Equal(CellType.Number, saved.Type);
+            Assert.Equal("5", saved.Expression);
+            Assert.Equal(CellDefaults.NumberFormat, saved.NumberFormat);
         }
         finally {
             File.Delete(path);
