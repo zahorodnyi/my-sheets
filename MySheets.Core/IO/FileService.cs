@@ -284,7 +284,11 @@ public class FileService {
         using var json = JsonDocument.Parse(File.ReadAllText(path));
         var root = json.RootElement;
         if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(WorkbookDto.Sheets), out _)) {
-            return root.Deserialize<WorkbookDto>(JsonOptions)!;
+            var data = root.Deserialize<WorkbookDto>(JsonOptions);
+            if (data?.Sheets == null || data.Sheets.Any(sheet => sheet == null)) {
+                throw new InvalidDataException("Invalid workbook sheet list.");
+            }
+            return data;
         }
         var legacy = root.ValueKind == JsonValueKind.Array
             ? new SheetDto { Cells = root.Deserialize<List<CellDto>>(JsonOptions) ?? [] }

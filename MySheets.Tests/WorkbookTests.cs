@@ -26,6 +26,9 @@ public class WorkbookTests {
     [Theory]
     [InlineData("")]
     [InlineData(" ")]
+    [InlineData("'Sheet")]
+    [InlineData("Sheet'")]
+    [InlineData("'")]
     [InlineData("12345678901234567890123456789012")]
     [InlineData("a[b")]
     [InlineData("a]b")]
@@ -108,6 +111,18 @@ public class WorkbookTests {
         source.SetCell(0, 0, "7");
         Assert.Equal($"={prefix}!A1", first.GetCell(0, 0).Expression);
         Assert.Equal(7d, first.GetCell(0, 0).Value);
+    }
+
+    [Fact]
+    public void RenameAllowsChangeHandlersToMaterializeOtherCells() {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        var source = book.AddSheet();
+        first.SetCell(0, 0, "=Sheet2!A1");
+        first.SetCell(0, 1, "=Sheet2!B1");
+        first.CellStateChanged += (row, col) => first.GetCell(row + 1, col);
+        book.RenameSheet(source, "Data");
+        Assert.Equal("=Data!B1", first.GetCell(0, 1).Expression);
     }
 
     [Fact]

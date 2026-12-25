@@ -9,6 +9,15 @@ public sealed class WorkbookFileTests : IDisposable {
 
     public void Dispose() => Directory.Delete(_directory, true);
 
+    [Theory]
+    [InlineData("""{"Sheets":null}""")]
+    [InlineData("""{"Sheets":[{},null]}""")]
+    public void InvalidSheetListsAreRejected(string json) {
+        var path = Path.Combine(_directory, "bad.json");
+        File.WriteAllText(path, json);
+        Assert.Throws<InvalidDataException>(() => _files.LoadWorkbook(path));
+    }
+
     [Fact]
     public void XlsxQuotesManuallyEnteredSheetNamesWithoutChangingTextOrQuotedReferences() {
         var path = Path.Combine(_directory, "book.xlsx");

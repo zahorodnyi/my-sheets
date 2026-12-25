@@ -53,8 +53,8 @@ public sealed class Workbook {
         }
     }
 
-    private static IEnumerable<Cell> QualifiedFormulas(Worksheet sheet) =>
-        sheet.Cells.Where(cell => cell.Type == CellType.Formula && cell.Expression.Contains('!'));
+    private static Cell[] QualifiedFormulas(Worksheet sheet) =>
+        sheet.Cells.Where(cell => cell.Type == CellType.Formula && cell.Expression.Contains('!')).ToArray();
 
     private void RefreshReferences(string name, string? oldName = null) {
         foreach (var sheet in _sheets) {
