@@ -396,6 +396,10 @@ public partial class MainWindowViewModel : ObservableObject
 
             newSheet.Worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression ?? string.Empty);
 
+            if (cellDto.NumberFormat is { Length: > 0 } format)
+            {
+                cell.NumberFormat = format;
+            }
             cell.FontSize = SheetStyleDefaults.NormalizeFontSize(cellDto.FontSize);
             cell.IsBold = cellDto.IsBold;
             cell.IsItalic = cellDto.IsItalic;
