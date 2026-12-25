@@ -9,12 +9,35 @@ public static partial class CellReferenceUtility {
     // Consume literals first, including an unfinished literal while editing.
     private const string QuotedText = "\"(?:[^\"]|\"\")*(?:\"|\\z)";
 
-    [GeneratedRegex(QuotedText + @"|(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
+    internal const string SheetPrefix = @"(?:'(?:[^']|'')+'|[\w.]+)!";
+    private const string TextOrPrefix = QuotedText + "|" + SheetPrefix;
+
+    [GeneratedRegex(TextOrPrefix)]
+    private static partial Regex SheetPrefixRegex();
+
+    internal static string UnquoteSheetName(string name) =>
+        name.StartsWith('\'') ? name[1..^1].Replace("''", "'") : name;
+
+    internal static string FormatSheetName(string name) =>
+        Regex.IsMatch(name, @"\A[\p{L}_][\w.]*\z") ? name : "'" + name.Replace("'", "''") + "'";
+
+    internal static bool ReferencesSheet(string formula, string name) =>
+        SheetPrefixRegex().Matches(formula).Any(match => IsSheetPrefix(match, name));
+
+    private static bool IsSheetPrefix(Match match, string name) =>
+        !match.Value.StartsWith('"') && UnquoteSheetName(match.Value[..^1]).Equals(name, StringComparison.OrdinalIgnoreCase);
+
+    internal static string RenameSheetReferences(string formula, string oldName, string newName) =>
+        SheetPrefixRegex().Replace(formula, match =>
+            IsSheetPrefix(match, oldName)
+                ? FormatSheetName(newName) + "!" : match.Value);
+
+    [GeneratedRegex(TextOrPrefix + @"|(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
     private static partial Regex StandaloneReferenceRegex();
 
     // Unlike dependency extraction, shifting also visits both endpoints of a range.
     // A name like LOG10 followed by an opening parenthesis is a function call.
-    [GeneratedRegex(QuotedText + @"|(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$]|\s*\()")]
+    [GeneratedRegex(TextOrPrefix + @"|(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$]|\s*\()")]
     private static partial Regex FormulaReferenceRegex();
 
     public static string ShiftFormulaReferences(string? formula, int rowDelta, int colDelta) {
@@ -24,7 +47,7 @@ public static partial class CellReferenceUtility {
 
         return FormulaReferenceRegex().Replace(formula, match => {
             string reference = match.Value;
-            if (reference.StartsWith('"')) return reference;
+            if (reference.StartsWith('"') || reference.EndsWith('!')) return reference;
             bool lockColumn = reference.StartsWith('$');
             bool lockRow = reference.IndexOf('$', 1) >= 0;
             try {
@@ -63,7 +86,7 @@ public static partial class CellReferenceUtility {
 
     public static IEnumerable<(int Row, int Col)> ExtractReferences(string formula) {
         foreach (Match match in StandaloneReferenceRegex().Matches(formula)) {
-            if (!match.Value.StartsWith('"')) yield return ParseReference(match.Value);
+            if (!match.Value.StartsWith('"') && !match.Value.EndsWith('!')) yield return ParseReference(match.Value);
         }
     }
 

@@ -1,0 +1,127 @@
+using MySheets.Core.Domain;
+
+namespace MySheets.Tests;
+
+public class WorkbookTests {
+    [Fact]
+    public void NamesAreUniqueAndLookupsIgnoreCase() {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        var second = book.AddSheet("sheet2");
+        var third = book.AddSheet();
+
+        Assert.Equal(["Sheet1", "sheet2", "Sheet3"], book.Sheets.Select(sheet => sheet.Name));
+        Assert.Same(second, book.GetSheet("SHEET2"));
+        Assert.Same(book, first.Workbook);
+        Assert.Throws<ArgumentException>(() => book.AddSheet("SHEET2"));
+        Assert.Throws<ArgumentException>(() => book.RenameSheet(third, "Sheet1"));
+        Assert.Throws<ArgumentException>(() => book.RenameSheet(new Worksheet(), "Other"));
+        book.RenameSheet(second, "SHEET2");
+        book.RemoveSheet(first);
+        Assert.Null(first.Workbook);
+        Assert.Null(book.GetSheet("Sheet1"));
+        Assert.Equal([second, third], book.Sheets);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("12345678901234567890123456789012")]
+    [InlineData("a[b")]
+    [InlineData("a]b")]
+    [InlineData("a:b")]
+    [InlineData("a*b")]
+    [InlineData("a?b")]
+    [InlineData("a/b")]
+    [InlineData(@"a\b")]
+    public void InvalidNamesAreRejectedWithoutChangingTheWorkbook(string name) {
+        var book = new Workbook();
+        var sheet = book.AddSheet();
+        Assert.Throws<ArgumentException>(() => book.AddSheet(name));
+        Assert.Throws<ArgumentException>(() => book.RenameSheet(sheet, name));
+        Assert.Equal("Sheet1", Assert.Single(book.Sheets).Name);
+    }
+
+    [Fact]
+    public void SharedDependentRecalculatesOnceAcrossSheets() {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        var second = book.AddSheet();
+        var third = book.AddSheet();
+        first.SetCell(0, 0, "=Sheet2!A1+1");
+        third.SetCell(0, 0, "=Sheet1!A1+sheet2!$A$1");
+        var results = new List<object?>();
+        third.CellStateChanged += (row, col) => results.Add(third.GetCell(row, col).Value);
+
+        second.SetCell(0, 0, "3");
+        Assert.Equal(7d, Assert.Single(results));
+        second.Clear();
+        Assert.Equal(1d, third.GetCell(0, 0).Value);
+    }
+
+    [Fact]
+    public void ConditionalRangesTrackBothSheetsIncludingResizedSumRange() {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        var criteria = book.AddSheet();
+        var values = book.AddSheet();
+        first.SetCell(0, 0, """=SUMIF(Sheet2!A1:A5, ">0", Sheet3!B1:B5)""");
+        first.SetCell(1, 0, """=SUMIF(Sheet2!A1:A5, ">0", Sheet3!B1:B2)""");
+        values.SetCell(4, 1, "9");
+        Assert.All(first.Cells, cell => Assert.Equal(0d, cell.Value));
+        criteria.SetCell(4, 0, "1");
+        Assert.All(first.Cells, cell => Assert.Equal(9d, cell.Value));
+        values.RemoveRow(4);
+        Assert.All(first.Cells, cell => Assert.Equal(0d, cell.Value));
+    }
+
+    [Fact]
+    public void CycleRecoversWhenAnotherSheetBreaksIt() {
+        var book = new Workbook();
+        var a = book.AddSheet();
+        var b = book.AddSheet();
+        a.SetCell(0, 0, "=Sheet2!A1");
+        b.SetCell(0, 0, "=Sheet1!A1");
+        Assert.Equal("#CYCLE!", a.GetCell(0, 0).Value);
+        Assert.Equal("#CYCLE!", b.GetCell(0, 0).Value);
+        a.SetCell(0, 0, "4");
+        Assert.Equal(4d, b.GetCell(0, 0).Value);
+    }
+
+    [Fact]
+    public void RenameRewritesOnlySheetPrefixesIncludingEscapedQuotes() {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        var source = book.AddSheet();
+        first.SetCell(0, 0, "=SUM(sheet2!A1:A5)+Sheet2!$A$1&\"Sheet2!A1\"");
+        source.SetCell(0, 0, "2");
+        book.RenameSheet(source, "My Sheet");
+        var cell = first.GetCell(0, 0);
+        Assert.Equal("=SUM('My Sheet'!A1:A5)+'My Sheet'!$A$1&\"Sheet2!A1\"", cell.Expression);
+        book.RenameSheet(source, "Q1 '26");
+        Assert.Contains("'Q1 ''26'!", cell.Expression);
+        source.SetCell(4, 0, "5");
+        Assert.Equal("9Sheet2!A1", cell.Value);
+        book.RenameSheet(source, "Budget");
+        Assert.Equal("=SUM(Budget!A1:A5)+Budget!$A$1&\"Sheet2!A1\"", cell.Expression);
+    }
+
+    [Fact]
+    public void MissingReferencesRecoverOnAddOrRenameAndDisconnectOnRemoval() {
+        var book = new Workbook();
+        var first = book.AddSheet();
+        first.SetCell(0, 0, "=Missing!A1");
+        first.SetCell(0, 1, "=A1+1");
+        Assert.All(first.Cells, cell => Assert.Equal("#ERROR!", cell.Value));
+        var source = book.AddSheet("Missing");
+        source.SetCell(0, 0, "4");
+        Assert.Equal(5d, first.GetCell(0, 1).Value);
+        book.RemoveSheet(source);
+        source.SetCell(0, 0, "10");
+        Assert.All(first.Cells, cell => Assert.Equal("#ERROR!", cell.Value));
+        var replacement = book.AddSheet();
+        replacement.SetCell(0, 0, "7");
+        book.RenameSheet(replacement, "missing");
+        Assert.Equal(8d, first.GetCell(0, 1).Value);
+    }
+}
