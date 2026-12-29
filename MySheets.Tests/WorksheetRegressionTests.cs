@@ -45,7 +45,7 @@ public class WorksheetRegressionTests {
     public void ValidationDoesNotEvaluateReferences() {
         var sheet = new Worksheet();
         Assert.True(sheet.IsFormulaValid("=1/(A1-1)"));
-        Assert.Equal(0, sheet.ActiveCellCount);
+        Assert.Empty(sheet.Cells);
     }
 
     [Theory]
@@ -65,10 +65,10 @@ public class WorksheetRegressionTests {
     public void EmptyInputsStaySparseAndRemainLinked() {
         var sheet = new Worksheet();
         sheet.SetCell(0, 0, "=SUM(B1:B1000)+Z20");
-        Assert.Equal(1, sheet.ActiveCellCount);
+        Assert.Single(sheet.Cells);
         sheet.SetCell(999, 1, "4");
         Assert.Equal(4.0, sheet.GetCell(0, 0).Value);
-        Assert.Equal(2, sheet.ActiveCellCount);
+        Assert.Equal(2, sheet.Cells.Count());
     }
 
     [Fact]
@@ -76,12 +76,12 @@ public class WorksheetRegressionTests {
         var sheet = new Worksheet();
         sheet.SetCell(0, 0, "=AVERAGE(B1:B1000)");
         Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
-        Assert.Equal(1, sheet.ActiveCellCount);
+        Assert.Single(sheet.Cells);
         sheet.SetCell(999, 1, "4");
         Assert.Equal(4.0, sheet.GetCell(0, 0).Value);
         sheet.SetCell(999, 1, "");
         Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
-        Assert.Equal(2, sheet.ActiveCellCount);
+        Assert.Equal(2, sheet.Cells.Count());
     }
 
     [Fact]

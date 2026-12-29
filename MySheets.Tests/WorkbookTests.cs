@@ -4,6 +4,20 @@ namespace MySheets.Tests;
 
 public class WorkbookTests {
     [Fact]
+    public void RemovingSheetDetachesItsReferencesToOtherSheets() {
+        var book = new Workbook();
+        var source = book.AddSheet();
+        var removed = book.AddSheet();
+        removed.SetCell(0, 0, "=Sheet1!A1");
+        Assert.Single(source.DependencyGraph.GetDependents(0, 0));
+
+        book.RemoveSheet(removed);
+        Assert.Empty(source.DependencyGraph.GetDependents(0, 0));
+        source.SetCell(0, 0, "7");
+        Assert.Equal("#ERROR!", removed.GetCell(0, 0).Value);
+    }
+
+    [Fact]
     public void NamesAreUniqueAndLookupsIgnoreCase() {
         var book = new Workbook();
         var first = book.AddSheet();
@@ -92,6 +106,7 @@ public class WorkbookTests {
     }
 
     [Theory]
+    [InlineData("DATA", "DATA")]
     [InlineData("Q1", "'Q1'")]
     [InlineData("FY26", "'FY26'")]
     [InlineData("TRUE", "'TRUE'")]
