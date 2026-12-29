@@ -524,8 +524,10 @@ public partial class SheetView : UserControl {
         // Points past the end belong to the last row or column.
         static int IndexAt(IEnumerable<double> sizes, double position) {
             int index = -1;
+            if (position < 0) return index;
             foreach (double size in sizes) {
-                if (position < 0) break;
+                // Subtracting fractional sizes can leave the first pixel of a cell just below zero.
+                if (position < -0.001) break;
                 position -= size;
                 index++;
             }
