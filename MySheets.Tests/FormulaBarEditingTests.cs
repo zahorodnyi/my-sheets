@@ -426,17 +426,6 @@ public sealed class FormulaBarEditingTests : IDisposable {
     }
 
     [AvaloniaFact]
-    public void HistoryKeepsAHundredEdits() {
-        for (int i = 1; i <= 101; i++) {
-            A1.Expression = i.ToString();
-        }
-        while (Sheet.History.CanUndo) {
-            Sheet.Undo();
-        }
-        Assert.Equal("1", A1.Expression);
-    }
-
-    [AvaloniaFact]
     public void AppKeepsTheLightThemeItsColorsAreMadeFor() =>
         Assert.Equal(ThemeVariant.Light, Application.Current!.RequestedThemeVariant);
 

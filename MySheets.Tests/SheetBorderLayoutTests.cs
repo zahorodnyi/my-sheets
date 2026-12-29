@@ -11,41 +11,22 @@ public class SheetBorderLayoutTests {
     }
 
     [Theory]
-    [InlineData("All")]
-    [InlineData("Outside")]
-    public void NestedBordersInsideGridProduceIdenticalSinglePixelGeometry(string innerMode) {
-        var baseline = new SheetViewModel("Baseline");
-        SelectRange(baseline, 1, 1, 3, 3);
-        baseline.ApplyBorderSelection("All");
-        var baselineRects = SheetBorderLayout.ComputeBorderRects(baseline);
-
-        var nested = new SheetViewModel("Nested");
-        SelectRange(nested, 1, 1, 3, 3);
-        nested.ApplyBorderSelection("All");
-        SelectRange(nested, 2, 2, 2, 2);
-        nested.ApplyBorderSelection(innerMode);
-        var nestedRects = SheetBorderLayout.ComputeBorderRects(nested);
-
-        Assert.Equal(baselineRects, nestedRects);
-        Assert.Equal(8, nestedRects.Count); // 4 horizontal + 4 vertical lines for a 3x3 grid
-    }
-
-    [Fact]
-    public void NestedSubGridInsideLargerGridNeverDoublesAnyBorder() {
-        var baseline = new SheetViewModel("Baseline");
-        SelectRange(baseline, 1, 1, 4, 4);
-        baseline.ApplyBorderSelection("All");
-        var baselineRects = SheetBorderLayout.ComputeBorderRects(baseline);
-
-        var sheet = new SheetViewModel("NestedSubGrid");
-        SelectRange(sheet, 1, 1, 4, 4);
+    [InlineData(3, 2, "All", 8)]
+    [InlineData(3, 2, "Outside", 8)]
+    [InlineData(4, 3, "All", 10)]
+    public void BordersInsideAGridNeverDoubleItsLines(int gridEnd, int innerEnd, string innerMode, int lines) {
+        var sheet = new SheetViewModel("Sheet");
+        SelectRange(sheet, 1, 1, gridEnd, gridEnd);
         sheet.ApplyBorderSelection("All");
-        SelectRange(sheet, 2, 2, 3, 3);
-        sheet.ApplyBorderSelection("All");
+        var grid = SheetBorderLayout.ComputeBorderRects(sheet);
+
+        SelectRange(sheet, 2, 2, innerEnd, innerEnd);
+        sheet.ApplyBorderSelection(innerMode);
         var rects = SheetBorderLayout.ComputeBorderRects(sheet);
 
-        Assert.Equal(baselineRects, rects);
-        Assert.All(rects, r => Assert.True(r.Width == 1 || r.Height == 1));
+        Assert.Equal(grid, rects);
+        Assert.Equal(lines, rects.Count);
+        Assert.All(rects, rect => Assert.True(rect.Width == 1 || rect.Height == 1));
     }
 
     [Fact]

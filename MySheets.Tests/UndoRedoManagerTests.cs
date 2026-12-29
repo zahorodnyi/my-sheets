@@ -1,4 +1,5 @@
 using MySheets.Core.Common;
+using MySheets.UI.ViewModels.SheetEditor;
 
 namespace MySheets.Tests;
 
@@ -64,5 +65,14 @@ public class UndoRedoManagerTests {
         history.Undo();
         history.Undo();
         Assert.Equal(["b"], calls);
+    }
+
+    [Fact]
+    public void SheetKeepsAHundredEdits() {
+        var sheet = new SheetViewModel("Sheet");
+        var cell = sheet.Rows[0].Cells[0];
+        for (int i = 1; i <= 101; i++) cell.Expression = i.ToString();
+        while (sheet.History.CanUndo) sheet.Undo();
+        Assert.Equal("1", cell.Expression);
     }
 }
