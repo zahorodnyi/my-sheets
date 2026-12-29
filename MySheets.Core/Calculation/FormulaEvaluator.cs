@@ -225,21 +225,18 @@ public class FormulaEvaluator {
             var criteria = Evaluate(args[1]);
             if (criteria.IsError) return criteria;
             var condition = Criterion.Parse(criteria);
-            var sum = args.Length == 3 ? (Area)args[2] : area;
+            var sum = args.Length == 3 ? (Area)args[2] : null;
             double total = 0;
             foreach (var (row, col) in range.Cells()) {
-                var value = resolve(area.Sheet, row, col);
-                if (value.Kind == ValueKind.Cycle) return value;
-                if (!condition.Matches(value)) continue;
-                if (call.Name == "COUNTIF") {
-                    total++;
-                    continue;
-                }
-                if (args.Length == 3) {
-                    value = resolve(sum.Sheet, sum.Range.Top + (row - range.Top), sum.Range.Left + (col - range.Left));
-                }
-                if (value.IsError) return value;
-                if (value.Kind == ValueKind.Number) total += value.Number;
+                var candidate = resolve(area.Sheet, row, col);
+                var value = sum == null ? candidate
+                    : resolve(sum.Sheet, sum.Range.Top + (row - range.Top), sum.Range.Left + (col - range.Left));
+                if (candidate.Kind == ValueKind.Cycle || value.Kind == ValueKind.Cycle) return Cycle;
+                if (!condition.Matches(candidate)) continue;
+
+                if (call.Name == "COUNTIF") total++;
+                else if (value.IsError) return value;
+                else if (value.Kind == ValueKind.Number) total += value.Number;
             }
             return Numeric(total);
         }
