@@ -311,6 +311,29 @@ public sealed class SheetInteractionTests : IDisposable {
         }
     }
 
+    [AvaloniaTheory]
+    [InlineData(1.25)]
+    [InlineData(1.5)]
+    public void TheFirstPixelOfACellBelongsToThatCell(double scaling) {
+        SetRenderScaling(scaling);
+        Settle();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var panel = View.FindControl<Panel>("CellPanel")!;
+        double height = Math.Ceiling(25 * scaling) / scaling;
+        for (int row = 1; row <= 10; row++) {
+            var point = panel.TranslatePoint(new Point(280, row * height), _window)!.Value;
+            _window.MouseDown(point, MouseButton.Left);
+            _window.MouseUp(point, MouseButton.Left);
+            Assert.Equal($"C{row + 1}", Sheet.CurrentAddress);
+        }
+
+        _window.MouseDown(panel.TranslatePoint(new Point(280, 30), _window)!.Value, MouseButton.Left);
+        var outside = panel.TranslatePoint(new Point(280, -0.0005), _window)!.Value;
+        _window.MouseMove(outside, RawInputModifiers.LeftMouseButton);
+        _window.MouseUp(outside, MouseButton.Left);
+        Assert.Equal("C2", Sheet.CurrentAddress);
+    }
+
     // The headless platform has no public way to change the scaling of a window.
     private void SetRenderScaling(double scaling) {
         var platform = _window.PlatformImpl!;
