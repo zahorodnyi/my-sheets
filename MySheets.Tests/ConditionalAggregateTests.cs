@@ -23,6 +23,25 @@ public class ConditionalAggregateTests {
         }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnmatchedSumCellsPropagateOnlyCycles(bool sumFirst) {
+        const string formula = """=SUMIF(C1:C2,">5",B1:B2)""";
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 2, "1");
+        if (sumFirst) sheet.SetCell(0, 0, formula);
+        sheet.SetCell(0, 1, "=A1");
+        if (!sumFirst) sheet.SetCell(0, 0, formula);
+
+        Assert.Equal("#CYCLE!", sheet.GetCell(0, 0).Value);
+        Assert.Equal("#CYCLE!", sheet.GetCell(0, 1).Value);
+        sheet.SetCell(0, 1, "=1/0");
+        Assert.Equal(0d, sheet.GetCell(0, 0).Value);
+        sheet.SetCell(0, 2, "6");
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
+    }
+
     [Fact]
     public void NumericFilterSkipsNumericTextAndBooleans() {
         var sheet = new Worksheet();
