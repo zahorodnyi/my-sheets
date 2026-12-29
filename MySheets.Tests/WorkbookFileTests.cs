@@ -12,7 +12,20 @@ public sealed class WorkbookFileTests : IDisposable {
     [Theory]
     [InlineData("""{"Sheets":null}""")]
     [InlineData("""{"Sheets":[{},null]}""")]
-    public void InvalidSheetListsAreRejected(string json) {
+    [InlineData("""{"Sheets":[]}""")]
+    [InlineData("""{"Sheets":[{"Cells":null}]}""")]
+    [InlineData("""{"Sheets":[{"Cells":[null]}]}""")]
+    [InlineData("""{"Sheets":[{"RowHeights":null}]}""")]
+    [InlineData("""{"Sheets":[{"ColumnWidths":null}]}""")]
+    [InlineData("""{"Cells":null}""")]
+    [InlineData("""{"Cells":[null]}""")]
+    [InlineData("""{"RowHeights":null}""")]
+    [InlineData("""{"ColumnWidths":null}""")]
+    [InlineData("[null]")]
+    [InlineData("null")]
+    [InlineData("{}")]
+    [InlineData("""{"unrelated":1}""")]
+    public void InvalidWorkbookJsonIsRejected(string json) {
         var path = Path.Combine(_directory, "bad.json");
         File.WriteAllText(path, json);
         Assert.Throws<InvalidDataException>(() => _files.LoadWorkbook(path));
@@ -52,6 +65,21 @@ public sealed class WorkbookFileTests : IDisposable {
         Assert.Equal(32, sheets[1].RowHeights[1], 1);
         Assert.Equal(98, sheets[1].ColumnWidths[2], 1);
         Assert.Empty(sheets[2].Cells);
+    }
+
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("""{"Cells":[]}""")]
+    [InlineData("""{"RowHeights":{}}""")]
+    [InlineData("""{"ColumnWidths":{}}""")]
+    [InlineData("""{"SheetName":"Budget"}""")]
+    public void EmptyLegacySheetsDefaultOmittedCollections(string content) {
+        var path = Path.Combine(_directory, "empty.json");
+        File.WriteAllText(path, content);
+        var sheet = Assert.Single(_files.LoadWorkbook(path).Sheets);
+        Assert.Empty(sheet.Cells);
+        Assert.Empty(sheet.ColumnWidths);
+        Assert.Empty(sheet.RowHeights);
     }
 
     [Theory]

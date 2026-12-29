@@ -50,16 +50,26 @@ public class FileService {
 
         using var json = JsonDocument.Parse(File.ReadAllText(path));
         var root = json.RootElement;
-        if (root.ValueKind == JsonValueKind.Object && root.TryGetProperty(nameof(WorkbookDto.Sheets), out _)) {
-            var data = root.Deserialize<WorkbookDto>(JsonOptions);
-            if (data?.Sheets == null || data.Sheets.Any(sheet => sheet == null)) {
-                throw new InvalidDataException("Invalid workbook sheet list.");
+        var workbook = root.ValueKind switch {
+            JsonValueKind.Object when root.TryGetProperty(nameof(WorkbookDto.Sheets), out _) =>
+                root.Deserialize<WorkbookDto>(JsonOptions)!,
+            JsonValueKind.Object when root.EnumerateObject().Any(p => p.Name is
+                nameof(SheetDto.Cells) or nameof(SheetDto.RowHeights) or nameof(SheetDto.ColumnWidths)
+                or nameof(SheetDto.SheetName)) =>
+                new WorkbookDto { Sheets = [root.Deserialize<SheetDto>(JsonOptions)!] },
+            JsonValueKind.Array => new WorkbookDto {
+                Sheets = [new SheetDto { Cells = root.Deserialize<List<CellDto>>(JsonOptions)! }]
+            },
+            _ => throw new InvalidDataException("Unrecognized workbook format.")
+        };
+
+        if (workbook.Sheets is not { Count: > 0 }) throw new InvalidDataException("Empty workbook.");
+        foreach (var sheet in workbook.Sheets) {
+            if (sheet?.Cells == null || sheet.RowHeights == null || sheet.ColumnWidths == null
+                || sheet.Cells.Any(cell => cell == null)) {
+                throw new InvalidDataException("Invalid worksheet contents.");
             }
-            return data;
         }
-        var legacy = root.ValueKind == JsonValueKind.Array
-            ? new SheetDto { Cells = root.Deserialize<List<CellDto>>(JsonOptions) ?? [] }
-            : root.Deserialize<SheetDto>(JsonOptions) ?? new SheetDto();
-        return new WorkbookDto { Sheets = [legacy] };
+        return workbook;
     }
 }
