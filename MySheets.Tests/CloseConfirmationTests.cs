@@ -4,7 +4,7 @@ using MySheets.UI.ViewModels.SheetEditor;
 namespace MySheets.Tests;
 
 public sealed class CloseConfirmationTests : IDisposable {
-    private readonly string _folder = Directory.CreateTempSubdirectory().FullName;
+    private readonly TempDirectory _temp = new();
     private readonly FakeDialogs _dialogs = new();
     private readonly MainWindowViewModel _viewModel;
 
@@ -12,9 +12,7 @@ public sealed class CloseConfirmationTests : IDisposable {
         _viewModel = new MainWindowViewModel { Dialogs = _dialogs };
     }
 
-    public void Dispose() => Directory.Delete(_folder, true);
-
-    private string PathTo(string file) => Path.Combine(_folder, file);
+    public void Dispose() => _temp.Dispose();
 
     private SheetViewModel AddSheet(bool dirty) {
         _viewModel.AddNewSheet();
@@ -74,7 +72,7 @@ public sealed class CloseConfirmationTests : IDisposable {
     [InlineData(false)]
     [InlineData(true)]
     public async Task ClosingLastSheetSavesItAndAsksForPathOnlyWhenWorkbookHasNone(bool saved) {
-        string path = PathTo("report.json");
+        string path = _temp.PathTo("report.json");
         var sheet = _viewModel.ActiveSheet!;
         if (saved) _viewModel.SaveWorkbook(path);
         sheet.Rows[0].Cells[0].Expression = "2";
@@ -95,7 +93,7 @@ public sealed class CloseConfirmationTests : IDisposable {
     [InlineData("report.xlsx")]
     [InlineData("report.json")]
     public async Task RemoveAndSaveWritesOnlyRemainingSheetsAndDoesNotPromptAgain(string file) {
-        string path = PathTo(file);
+        string path = _temp.PathTo(file);
         var first = _viewModel.ActiveSheet!;
         var second = AddSheet(dirty: true);
         _viewModel.SaveWorkbook(path);
@@ -133,7 +131,7 @@ public sealed class CloseConfirmationTests : IDisposable {
         total.Expression = "=Sheet2!A1+1";
         var sheet = AddSheet(dirty: true);
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
-        _dialogs.Paths.Enqueue(PathTo("missing/sheet.json"));
+        _dialogs.Paths.Enqueue(_temp.PathTo("missing/sheet.json"));
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Cancel);
 
         await _viewModel.CloseSheetAsync(sheet);
@@ -151,7 +149,7 @@ public sealed class CloseConfirmationTests : IDisposable {
     public async Task ClosingAllPromptsOnceAndSavesEveryDirtyTab() {
         var first = AddSheet(dirty: true);
         var second = AddSheet(dirty: true);
-        string path = PathTo("report.json");
+        string path = _temp.PathTo("report.json");
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
         _dialogs.Paths.Enqueue(path);
 
@@ -185,7 +183,7 @@ public sealed class CloseConfirmationTests : IDisposable {
     [InlineData(false)]
     [InlineData(true)]
     public async Task StructuralChangesPromptOnceAndUseTheWorkbookPath(bool remove) {
-        var path = PathTo("report.json");
+        var path = _temp.PathTo("report.json");
         if (remove) AddSheet(dirty: false);
         _viewModel.SaveWorkbook(path);
         if (remove) await _viewModel.CloseSheetAsync(_viewModel.ActiveSheet!);

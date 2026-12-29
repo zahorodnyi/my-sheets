@@ -179,21 +179,17 @@ public sealed class SheetInteractionTests : IDisposable {
     [InlineData(false)]
     [InlineData(true)]
     public void SaveCommitsTheBufferBeforeWriting(bool bar) {
-        string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
-        try {
-            _main.WorkbookFilePath = path;
-            if (bar) Bar.Focus();
-            else Press(PhysicalKey.F2);
-            _window.KeyTextInput("typed value");
-            Press(PhysicalKey.S, bar ? RawInputModifiers.Control : RawInputModifiers.Meta);
-            Assert.False(Editor.IsVisible);
-            Assert.Equal("typed value", Sheet.SelectedCell!.Expression);
-            Assert.False(Sheet.HasUnsavedChanges);
-            Assert.Contains("typed value", File.ReadAllText(path));
-        }
-        finally {
-            File.Delete(path);
-        }
+        using var temp = new TempDirectory();
+        string path = temp.PathTo("book.json");
+        _main.WorkbookFilePath = path;
+        if (bar) Bar.Focus();
+        else Press(PhysicalKey.F2);
+        _window.KeyTextInput("typed value");
+        Press(PhysicalKey.S, bar ? RawInputModifiers.Control : RawInputModifiers.Meta);
+        Assert.False(Editor.IsVisible);
+        Assert.Equal("typed value", Sheet.SelectedCell!.Expression);
+        Assert.False(Sheet.HasUnsavedChanges);
+        Assert.Contains("typed value", File.ReadAllText(path));
     }
 
     private sealed class SavePathDialog(string path) : IUnsavedChangesDialogs {
@@ -204,24 +200,19 @@ public sealed class SheetInteractionTests : IDisposable {
 
     [AvaloniaFact]
     public void SaveAsCommitsToTheChosenPathWithoutOverwritingTheOriginal() {
-        string original = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
-        string copy = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
-        try {
-            _main.SaveWorkbook(original);
-            string before = File.ReadAllText(original);
-            _main.Dialogs = new SavePathDialog(copy);
-            Bar.Focus();
-            _window.KeyTextInput("new value");
-            Press(PhysicalKey.S, RawInputModifiers.Control | RawInputModifiers.Shift);
-            Assert.Equal(copy, _main.WorkbookFilePath);
-            Assert.Contains("new value", File.ReadAllText(copy));
-            Assert.Equal(before, File.ReadAllText(original));
-            Assert.False(Editor.IsVisible);
-        }
-        finally {
-            File.Delete(original);
-            File.Delete(copy);
-        }
+        using var temp = new TempDirectory();
+        string original = temp.PathTo("original.json");
+        string copy = temp.PathTo("copy.json");
+        _main.SaveWorkbook(original);
+        string before = File.ReadAllText(original);
+        _main.Dialogs = new SavePathDialog(copy);
+        Bar.Focus();
+        _window.KeyTextInput("new value");
+        Press(PhysicalKey.S, RawInputModifiers.Control | RawInputModifiers.Shift);
+        Assert.Equal(copy, _main.WorkbookFilePath);
+        Assert.Contains("new value", File.ReadAllText(copy));
+        Assert.Equal(before, File.ReadAllText(original));
+        Assert.False(Editor.IsVisible);
     }
 
     [AvaloniaTheory]
@@ -231,7 +222,7 @@ public sealed class SheetInteractionTests : IDisposable {
         Sheet.SelectedCell!.Expression = "keep";
         Task<UnsavedChangesChoice>? choice = null;
         if (unsaved) choice = _window.AskToSaveAsync(null, null);
-        else _window.OpenFile(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json"));
+        else _window.OpenFile("missing.json");
         Settle();
         Assert.False(Handle.IsVisible);
         foreach (var key in new[] { Key.B, Key.X, Key.S, Key.F2, Key.Tab, Key.Right }) {

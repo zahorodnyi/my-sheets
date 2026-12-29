@@ -100,36 +100,32 @@ public class UnsavedChangesTests {
     [InlineData(".json")]
     [InlineData(".xlsx")]
     public void SavingAndLoadingLeaveSheetCleanUntilTheNextEdit(string extension) {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + extension);
-        try {
-            var viewModel = new MainWindowViewModel();
-            var sheet = viewModel.ActiveSheet!;
-            sheet.Rows[0].Cells[0].Expression = "12";
-            sheet.Rows[10].Height = 40;
-            sheet.AddRow();
-            viewModel.SaveWorkbook(path);
-            Assert.False(sheet.HasUnsavedChanges);
+        using var temp = new TempDirectory();
+        var path = temp.PathTo("book" + extension);
+        var viewModel = new MainWindowViewModel();
+        var sheet = viewModel.ActiveSheet!;
+        sheet.Rows[0].Cells[0].Expression = "12";
+        sheet.Rows[10].Height = 40;
+        sheet.AddRow();
+        viewModel.SaveWorkbook(path);
+        Assert.False(sheet.HasUnsavedChanges);
 
-            sheet.Undo();
-            Assert.True(sheet.HasUnsavedChanges);
-            viewModel.SaveWorkbook(path);
-            Assert.False(sheet.HasUnsavedChanges);
-            sheet.Redo();
-            Assert.True(sheet.HasUnsavedChanges);
-            viewModel.SaveWorkbook(path);
+        sheet.Undo();
+        Assert.True(sheet.HasUnsavedChanges);
+        viewModel.SaveWorkbook(path);
+        Assert.False(sheet.HasUnsavedChanges);
+        sheet.Redo();
+        Assert.True(sheet.HasUnsavedChanges);
+        viewModel.SaveWorkbook(path);
 
-            viewModel.LoadWorkbook(path);
-            var loaded = viewModel.ActiveSheet!;
-            Assert.NotSame(sheet, loaded);
-            Assert.False(loaded.HasUnsavedChanges);
-            Assert.Equal("12", loaded.Rows[0].Cells[0].Expression);
-            loaded.Rows[0].Cells[0].Expression = "13";
-            Assert.True(loaded.HasUnsavedChanges);
-            Assert.False(sheet.HasUnsavedChanges);
-        }
-        finally {
-            File.Delete(path);
-        }
+        viewModel.LoadWorkbook(path);
+        var loaded = viewModel.ActiveSheet!;
+        Assert.NotSame(sheet, loaded);
+        Assert.False(loaded.HasUnsavedChanges);
+        Assert.Equal("12", loaded.Rows[0].Cells[0].Expression);
+        loaded.Rows[0].Cells[0].Expression = "13";
+        Assert.True(loaded.HasUnsavedChanges);
+        Assert.False(sheet.HasUnsavedChanges);
     }
 
     [Fact]
@@ -137,9 +133,9 @@ public class UnsavedChangesTests {
         var viewModel = new MainWindowViewModel();
         var sheet = viewModel.ActiveSheet!;
         sheet.Rows[0].Cells[0].Expression = "12";
-        var missingFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "sheet.json");
+        using var temp = new TempDirectory();
 
-        Assert.ThrowsAny<IOException>(() => viewModel.SaveWorkbook(missingFolder));
+        Assert.ThrowsAny<IOException>(() => viewModel.SaveWorkbook(temp.PathTo("missing/sheet.json")));
 
         Assert.True(sheet.HasUnsavedChanges);
         Assert.Null(viewModel.WorkbookFilePath);

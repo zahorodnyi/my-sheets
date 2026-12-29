@@ -1,15 +1,15 @@
-using Avalonia.Headless.XUnit;
 using MySheets.UI.ViewModels;
 
 namespace MySheets.Tests;
 
 public sealed class SheetLoadLimitTests : IDisposable {
-    private readonly string _path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid():N}.json");
+    private readonly TempDirectory _temp = new();
     private readonly MainWindowViewModel _viewModel = new();
+    private string JsonPath => _temp.PathTo("sheet.json");
 
-    public void Dispose() => File.Delete(_path);
+    public void Dispose() => _temp.Dispose();
 
-    [AvaloniaTheory]
+    [Theory]
     [InlineData(99_999, 25)]
     [InlineData(1_048_575, 16_383)]
     [InlineData(4_000, 0)]
@@ -22,33 +22,33 @@ public sealed class SheetLoadLimitTests : IDisposable {
         AssertRejected();
     }
 
-    [AvaloniaTheory]
+    [Theory]
     [InlineData(int.MaxValue, 0)]
     [InlineData(0, int.MaxValue)]
     [InlineData(999, 999)]
     public void OversizedRowAndColumnFormattingIsRejected(int row, int col) {
-        File.WriteAllText(_path, $$"""{ "RowHeights": { "{{row}}": 30 }, "ColumnWidths": { "{{col}}": 90 } }""");
+        File.WriteAllText(JsonPath, $$"""{ "RowHeights": { "{{row}}": 30 }, "ColumnWidths": { "{{col}}": 90 } }""");
         AssertRejected();
     }
 
-    [AvaloniaTheory]
+    [Theory]
     [InlineData(3_999, 24, 4_000, 25)]
     [InlineData(49, 1_999, 50, 2_000)]
     [InlineData(999, 25, 1_000, 26)]
     public void SheetsUpToTheLimitAreLoaded(int row, int col, int rows, int cols) {
         WriteCell(row, col);
-        _viewModel.LoadWorkbook(_path);
+        _viewModel.LoadWorkbook(JsonPath);
 
         var sheet = _viewModel.ActiveSheet!;
-        Assert.Equal(_path, _viewModel.WorkbookFilePath);
+        Assert.Equal(JsonPath, _viewModel.WorkbookFilePath);
         Assert.Equal(rows, sheet.Rows.Count);
         Assert.Equal(cols, sheet.ColumnHeaders.Count);
         Assert.Equal("x", sheet.Rows[row].Cells[col].Expression);
     }
 
-    [AvaloniaFact]
+    [Fact]
     public void NegativeCoordinatesAreIgnored() {
-        File.WriteAllText(_path, $$"""
+        File.WriteAllText(JsonPath, $$"""
             {
                 "Cells": [
                     {"Row":{{int.MinValue}},"Col":0,"Expression":"a"},
@@ -59,7 +59,7 @@ public sealed class SheetLoadLimitTests : IDisposable {
                 "ColumnWidths": {"-1":90}
             }
             """);
-        _viewModel.LoadWorkbook(_path);
+        _viewModel.LoadWorkbook(JsonPath);
 
         var sheet = _viewModel.ActiveSheet!;
         Assert.Equal((50, 25), (sheet.Rows.Count, sheet.ColumnHeaders.Count));
@@ -68,11 +68,11 @@ public sealed class SheetLoadLimitTests : IDisposable {
     }
 
     private void WriteCell(int row, int col) =>
-        File.WriteAllText(_path, $$"""[{"Row":{{row}},"Col":{{col}},"Expression":"x"}]""");
+        File.WriteAllText(JsonPath, $$"""[{"Row":{{row}},"Col":{{col}},"Expression":"x"}]""");
 
     private void AssertRejected() {
         var original = _viewModel.ActiveSheet;
-        var error = Assert.Throws<SheetTooLargeException>(() => _viewModel.LoadWorkbook(_path));
+        var error = Assert.Throws<SheetTooLargeException>(() => _viewModel.LoadWorkbook(JsonPath));
         Assert.Contains("too large", error.Message);
         Assert.Same(original, _viewModel.ActiveSheet);
         Assert.Single(_viewModel.Sheets);
