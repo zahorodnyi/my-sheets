@@ -1,250 +1,137 @@
 using System;
+using System.Collections.Generic;
 using Avalonia;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MySheets.Core.Common;
 using MySheets.Core.Domain;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-public class CellViewModel : ObservableObject {
-    private readonly Cell _model;
-    private readonly Worksheet _sheet;
-    private readonly SheetViewModel _parentVm;
+public class CellViewModel(Cell model, ColumnViewModel column, SheetViewModel sheet) : ObservableObject {
     private string? _cachedBorderText;
     private Thickness _cachedBorderThickness;
 
-    public CellViewModel(Cell model, Worksheet sheet, ColumnViewModel column, SheetViewModel parentVm) {
-        _model = model;
-        _sheet = sheet;
-        _parentVm = parentVm;
-        Column = column;
-    }
-
-    public ColumnViewModel Column { get; }
-
-    public int Row => _model.Row;
-
-    public int Col => _model.Col;
+    public ColumnViewModel Column { get; } = column;
+    public int Row => model.Row;
+    public int Col => model.Col;
 
     public string Expression {
-        get => _model.Expression;
+        get => model.Expression;
         set {
-            if (_model.Expression != value) {
-                var oldValue = _model.Expression;
-                var newValue = value;
+            if (model.Expression == value) return;
 
-                _parentVm.History.Record(new CellEditAction(
-                    oldValue,
-                    newValue,
-                    val => {
-                        _sheet.SetCell(_model.Row, _model.Col, val);
-                        OnPropertyChanged(nameof(Expression));
-                    }));
+            sheet.History.Record(new CellEditAction(model.Expression, value, Apply));
+            Apply(value);
 
-                _sheet.SetCell(_model.Row, _model.Col, newValue);
-                OnPropertyChanged();
-            }
+            void Apply(string text) => sheet.Worksheet.SetCell(Row, Col, text);
         }
     }
 
-    public double FontSize {
-        get => _model.FontSize;
-        set {
-            if (Math.Abs(_model.FontSize - value) > 0.01) {
-                CaptureStyleChange(_model.FontSize, value, v => {
-                    _model.FontSize = v;
-                    OnPropertyChanged(nameof(FontSize));
-                });
-                _model.FontSize = value;
-                OnPropertyChanged();
-            }
-        }
-    }
+    public string Value => CellNumberFormatter.Format(model);
 
-    public string NumberFormat => _model.NumberFormat;
+    internal double? LiteralNumber =>
+        model.Type == CellType.Number && model.Value is double number && double.IsFinite(number) ? number : null;
 
-    public string Value => CellNumberFormatter.Format(_model);
+    public string NumberFormat => model.NumberFormat;
 
-    internal double? LiteralNumber => _model.Type == CellType.Number && _model.Value is double number && double.IsFinite(number)
-        ? number : null;
+    public void SetNumberFormat(string format) =>
+        ChangeStyle(NumberFormat, format, value => model.NumberFormat = value, nameof(Value));
 
     internal void AdjustDecimals(int delta) =>
-        SetNumberFormat(CellNumberFormatter.AdjustDecimals(NumberFormat, delta, _model.Value));
+        SetNumberFormat(CellNumberFormatter.AdjustDecimals(NumberFormat, delta, model.Value));
 
-    public void SetNumberFormat(string format) {
-        if (NumberFormat == format) return;
-
-        void Apply(string value) {
-            _model.NumberFormat = value;
-            OnPropertyChanged(nameof(NumberFormat));
-            OnPropertyChanged(nameof(Value));
-        }
-
-        CaptureStyleChange(NumberFormat, format, Apply);
-        Apply(format);
+    public double FontSize {
+        get => model.FontSize;
+        set => ChangeStyle(FontSize, value, size => model.FontSize = size, nameof(FontSize));
     }
 
     public bool IsBold {
-        get => _model.IsBold;
-        set {
-            if (_model.IsBold != value) {
-                CaptureStyleChange(_model.IsBold, value, v => {
-                    _model.IsBold = v;
-                    OnPropertyChanged(nameof(IsBold));
-                    OnPropertyChanged(nameof(FontWeight));
-                });
-                _model.IsBold = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(FontWeight));
-            }
-        }
+        get => model.IsBold;
+        set => ChangeStyle(IsBold, value, bold => model.IsBold = bold, nameof(IsBold), nameof(FontWeight));
     }
 
     public FontWeight FontWeight => IsBold ? FontWeight.Bold : FontWeight.Normal;
 
     public bool IsItalic {
-        get => _model.IsItalic;
-        set {
-            if (_model.IsItalic != value) {
-                CaptureStyleChange(_model.IsItalic, value, v => {
-                    _model.IsItalic = v;
-                    OnPropertyChanged(nameof(IsItalic));
-                    OnPropertyChanged(nameof(FontStyle));
-                });
-                _model.IsItalic = value;
-                OnPropertyChanged();
-                OnPropertyChanged(nameof(FontStyle));
-            }
-        }
+        get => model.IsItalic;
+        set => ChangeStyle(IsItalic, value, italic => model.IsItalic = italic, nameof(IsItalic), nameof(FontStyle));
     }
 
     public FontStyle FontStyle => IsItalic ? FontStyle.Italic : FontStyle.Normal;
 
-    public string TextColor => _model.TextColor;
-    public string BackgroundColor => _model.BackgroundColor;
-    public string RawBorderThickness => _model.BorderThickness;
-    public string RawTextAlignment => _model.TextAlignment;
-
+    public string TextColor => model.TextColor;
     public IBrush Foreground => ParseBrush(TextColor, Brushes.Black);
+
+    public void SetTextColor(string color) =>
+        ChangeStyle(TextColor, color, value => model.TextColor = value, nameof(Foreground));
+
+    public string BackgroundColor => model.BackgroundColor;
     public IBrush Background => ParseBrush(BackgroundColor, Brushes.Transparent);
 
-    private static IBrush ParseBrush(string? text, IBrush fallback) {
-        if (string.IsNullOrWhiteSpace(text)) {
-            return fallback;
-        }
-        try {
-            return Brush.Parse(text);
-        }
-        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException) {
-            return fallback;
-        }
+    public void SetBackgroundColor(string color) =>
+        ChangeStyle(BackgroundColor, color, value => model.BackgroundColor = value, nameof(Background));
+
+    private static IBrush ParseBrush(string? text, IBrush fallback) =>
+        Color.TryParse(text, out var color) ? new ImmutableSolidColorBrush(color) : fallback;
+
+    public HorizontalAlignment CellAlignment {
+        get => model.TextAlignment switch {
+            "Center" => HorizontalAlignment.Center,
+            "Right" => HorizontalAlignment.Right,
+            _ => HorizontalAlignment.Left
+        };
+        set => ChangeStyle(model.TextAlignment, value.ToString(), text => model.TextAlignment = text, nameof(CellAlignment));
     }
 
+    public string RawBorderThickness => model.BorderThickness;
+
+    // Drawing reads every border several times per frame.
     public Thickness BorderThickness {
         get {
-            var text = RawBorderThickness;
-            if (_cachedBorderText != text) {
-                _cachedBorderText = text;
-                _cachedBorderThickness = ParseBorderThickness(text);
+            if (_cachedBorderText != RawBorderThickness) {
+                _cachedBorderText = RawBorderThickness;
+                _cachedBorderThickness = ParseBorderThickness(RawBorderThickness);
             }
             return _cachedBorderThickness;
         }
     }
 
+    public void SetBorder(string thickness) => ChangeStyle(RawBorderThickness, thickness, value => {
+        model.BorderThickness = value;
+        sheet.NotifyBordersChanged();
+    });
+
     private static Thickness ParseBorderThickness(string? text) {
-        if (string.IsNullOrWhiteSpace(text) || text == SheetStyleDefaults.BorderThickness) {
-            return default;
-        }
+        if (string.IsNullOrEmpty(text) || text == CellDefaults.BorderThickness) return default;
         try {
             var border = Thickness.Parse(text);
             return IsValid(border.Left) && IsValid(border.Top) && IsValid(border.Right) && IsValid(border.Bottom)
                 ? border : default;
         }
-        catch (Exception ex) when (ex is FormatException or ArgumentException or OverflowException) {
+        catch (FormatException) {
             return default;
         }
 
         static bool IsValid(double side) => double.IsFinite(side) && side >= 0;
     }
 
-    public HorizontalAlignment CellAlignment {
-        get {
-            return _model.TextAlignment switch {
-                "Center" => HorizontalAlignment.Center,
-                "Right" => HorizontalAlignment.Right,
-                _ => HorizontalAlignment.Left
-            };
-        }
-        set {
-            string newVal = value.ToString();
-            if (_model.TextAlignment != newVal) {
-                CaptureStyleChange(_model.TextAlignment, newVal, v => {
-                    _model.TextAlignment = v;
-                    OnPropertyChanged(nameof(CellAlignment));
-                });
-                _model.TextAlignment = newVal;
-                OnPropertyChanged();
-            }
+    private void ChangeStyle<T>(T oldValue, T newValue, Action<T> set, params string[] changedProperties) {
+        if (EqualityComparer<T>.Default.Equals(oldValue, newValue)) return;
+
+        sheet.History.Record(new CellStyleAction<T>(oldValue, newValue, Apply));
+        Apply(newValue);
+
+        void Apply(T value) {
+            set(value);
+            foreach (string property in changedProperties) OnPropertyChanged(property);
         }
     }
 
-    public void SetTextColor(string colorHex) {
-        if (_model.TextColor != colorHex) {
-            CaptureStyleChange(_model.TextColor, colorHex, v => {
-                _model.TextColor = v;
-                OnPropertyChanged(nameof(Foreground));
-            });
-            _model.TextColor = colorHex;
-            OnPropertyChanged(nameof(Foreground));
-        }
-    }
-
-    public void SetBackgroundColor(string colorHex) {
-        if (_model.BackgroundColor != colorHex) {
-            CaptureStyleChange(_model.BackgroundColor, colorHex, v => {
-                _model.BackgroundColor = v;
-                OnPropertyChanged(nameof(Background));
-            });
-            _model.BackgroundColor = colorHex;
-            OnPropertyChanged(nameof(Background));
-        }
-    }
-
-    public void SetBorder(string thickness) {
-        if (_model.BorderThickness != thickness) {
-            CaptureStyleChange(_model.BorderThickness, thickness, v => {
-                _model.BorderThickness = v;
-                OnPropertyChanged(nameof(BorderThickness));
-                _parentVm.NotifyBordersChanged();
-            });
-            _model.BorderThickness = thickness;
-            OnPropertyChanged(nameof(BorderThickness));
-            _parentVm.NotifyBordersChanged();
-        }
-    }
-
-    private void CaptureStyleChange<T>(T oldVal, T newVal, Action<T> apply) {
-        _parentVm.History.Record(new CellStyleAction<T>(oldVal, newVal, apply));
-    }
-
-    public void Refresh() {
-        bool borderChanged = _cachedBorderText != RawBorderThickness;
-        OnPropertyChanged(nameof(IsBold));
-        OnPropertyChanged(nameof(IsItalic));
+    internal void Refresh() {
         OnPropertyChanged(nameof(Value));
-        OnPropertyChanged(nameof(NumberFormat));
         OnPropertyChanged(nameof(Expression));
-        OnPropertyChanged(nameof(FontSize));
-        OnPropertyChanged(nameof(FontWeight));
-        OnPropertyChanged(nameof(FontStyle));
-        OnPropertyChanged(nameof(Foreground));
-        OnPropertyChanged(nameof(Background));
-        OnPropertyChanged(nameof(BorderThickness));
-        OnPropertyChanged(nameof(CellAlignment));
-        if (borderChanged) {
-            _parentVm.NotifyBordersChanged();
-        }
     }
 }

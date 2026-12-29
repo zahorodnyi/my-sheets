@@ -100,10 +100,7 @@ public partial class SheetViewModel : ObservableObject {
     }
 
     private void OnCellStateChanged(int row, int col) {
-        if (IsInGrid(row, col)) {
-            var vm = Rows[row].Cells[col];
-            vm.Refresh();
-        }
+        if (IsInGrid(row, col)) Rows[row].Cells[col].Refresh();
     }
 
     public void EnsureGridSize(int minRows, int minCols) {
@@ -336,7 +333,7 @@ public partial class SheetViewModel : ObservableObject {
         var rowCells = new List<CellViewModel>();
         for (int c = 0; c < ColumnHeaders.Count; c++) {
             var cellModel = Worksheet.GetCell(rowIndex, c);
-            rowCells.Add(new CellViewModel(cellModel, Worksheet, ColumnHeaders[c], this));
+            rowCells.Add(new CellViewModel(cellModel, ColumnHeaders[c], this));
         }
         var newRow = new RowViewModel(rowCells, rowIndex + 1);
         newRow.PropertyChanged += OnSizeChanged;
@@ -363,7 +360,7 @@ public partial class SheetViewModel : ObservableObject {
         ColumnHeaders.Add(newColumn);
         for (int r = 0; r < Rows.Count; r++) {
             var cellModel = Worksheet.GetCell(r, colIndex);
-            Rows[r].Cells.Add(new CellViewModel(cellModel, Worksheet, newColumn, this));
+            Rows[r].Cells.Add(new CellViewModel(cellModel, newColumn, this));
         }
         HasUnsavedChanges = true;
     }
