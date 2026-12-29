@@ -1,4 +1,13 @@
+using MySheets.Core.Domain;
+
 namespace MySheets.Core.IO;
+
+public record SheetData(
+    string Name,
+    IEnumerable<Cell> Cells,
+    Dictionary<int, double> RowHeights,
+    Dictionary<int, double> ColumnWidths
+);
 
 public record CellDto(
     int Row,
