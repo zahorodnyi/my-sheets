@@ -4,9 +4,8 @@ public class UndoRedoManager {
     private readonly LinkedList<IUndoableAction> _undoStack = new();
     private readonly LinkedList<IUndoableAction> _redoStack = new();
     private readonly int _capacity;
-    private bool _isPerformingAction;
-
     private CompositeAction? _currentGroup;
+    private bool _isPerformingAction;
 
     public event EventHandler? StateChanged;
 
@@ -18,52 +17,43 @@ public class UndoRedoManager {
     public bool CanUndo => _undoStack.Count > 0;
     public bool CanRedo => _redoStack.Count > 0;
 
-    public void StartGroup() {
-        if (_currentGroup == null) {
-            _currentGroup = new CompositeAction();
-        }
-    }
-
-    public void EndGroup() {
+    /// <summary>Records everything <paramref name="edit"/> changes as one undo step.</summary>
+    public void Group(Action edit) {
         if (_currentGroup != null) {
-            var group = _currentGroup;
-            _currentGroup = null;
+            edit();
+            return;
+        }
 
-            if (group.HasActions) {
-                Execute(group);
-            }
+        var group = _currentGroup = new CompositeAction();
+        try {
+            edit();
+        }
+        finally {
+            _currentGroup = null;
+            if (group.Actions.Count > 0) Record(group);
         }
     }
 
-    // The caller has already applied the edit. Only redo should replay it.
-    public void Execute(IUndoableAction action) {
+    /// <summary>Records an edit that the caller applies itself. Only redo executes it.</summary>
+    public void Record(IUndoableAction action) {
         if (_isPerformingAction) return;
 
         if (_currentGroup != null) {
-            _currentGroup.Add(action);
+            _currentGroup.Actions.Add(action);
             return;
         }
 
         _redoStack.Clear();
         _undoStack.AddLast(action);
-
-        if (_undoStack.Count > _capacity) {
-            _undoStack.RemoveFirst();
-        }
-
+        if (_undoStack.Count > _capacity) _undoStack.RemoveFirst();
         StateChanged?.Invoke(this, EventArgs.Empty);
     }
 
     public void RenameSheetReferences(string oldName, string newName) {
-        void Update(IUndoableAction action) {
-            if (action is CellEditAction edit) edit.RenameSheetReferences(oldName, newName);
-            if (action is CompositeAction group) {
-                foreach (var item in group.Actions) Update(item);
-            }
-        }
-
-        foreach (var action in _undoStack.Concat(_redoStack)) Update(action);
-        if (_currentGroup != null) Update(_currentGroup);
+        var edits = _undoStack.Concat(_redoStack)
+            .SelectMany(action => action is CompositeAction group ? group.Actions : [action])
+            .OfType<CellEditAction>();
+        foreach (var edit in edits) edit.RenameSheetReferences(oldName, newName);
     }
 
     public void Undo() => Transfer(_undoStack, _redoStack, action => action.Undo());

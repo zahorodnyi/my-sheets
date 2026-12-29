@@ -35,7 +35,7 @@ public class CellViewModel : ObservableObject {
                 var oldValue = _model.Expression;
                 var newValue = value;
 
-                _parentVm.History.Execute(new CellEditAction(
+                _parentVm.History.Record(new CellEditAction(
                     oldValue,
                     newValue,
                     val => {
@@ -226,7 +226,7 @@ public class CellViewModel : ObservableObject {
     }
 
     private void CaptureStyleChange<T>(T oldVal, T newVal, Action<T> apply) {
-        _parentVm.History.Execute(new CellStyleAction<T>(oldVal, newVal, apply));
+        _parentVm.History.Record(new CellStyleAction<T>(oldVal, newVal, apply));
     }
 
     public void Refresh() {
