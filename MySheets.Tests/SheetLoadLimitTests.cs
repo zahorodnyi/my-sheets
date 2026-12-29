@@ -1,3 +1,6 @@
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Spreadsheet;
 using MySheets.UI.ViewModels;
 
 namespace MySheets.Tests;
@@ -65,6 +68,22 @@ public sealed class SheetLoadLimitTests : IDisposable {
         Assert.Equal((50, 25), (sheet.Rows.Count, sheet.ColumnHeaders.Count));
         Assert.Equal("x", sheet.Rows[0].Cells[0].Expression);
         Assert.Single(sheet.Worksheet.Cells, cell => cell.Expression.Length > 0);
+    }
+
+    [Fact]
+    public void AWorkbookWithOnlyAChartSheetKeepsTheOpenTabs() {
+        string path = _temp.PathTo("chart.xlsx");
+        using (var document = SpreadsheetDocument.Create(path, SpreadsheetDocumentType.Workbook)) {
+            var workbook = document.AddWorkbookPart();
+            var chart = workbook.AddNewPart<ChartsheetPart>();
+            chart.Chartsheet = new Chartsheet(new ChartSheetViews(new ChartSheetView { WorkbookViewId = 0 }));
+            workbook.Workbook = new Workbook(new Sheets(
+                new Sheet { Name = "Chart1", SheetId = 1, Id = workbook.GetIdOfPart(chart) }));
+        }
+
+        var original = _viewModel.ActiveSheet;
+        Assert.Throws<InvalidDataException>(() => _viewModel.LoadWorkbook(path));
+        Assert.Same(original, Assert.Single(_viewModel.Sheets));
     }
 
     private void WriteCell(int row, int col) =>
