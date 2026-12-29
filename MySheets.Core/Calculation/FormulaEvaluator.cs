@@ -22,8 +22,6 @@ public class FormulaEvaluator {
         return Evaluate(root, Resolve).Result;
     }
 
-    internal bool IsValid(string expression) => FormulaParser.Parse(expression) != null;
-
     internal static FormulaValue Evaluate(Expression root, Func<string?, int, int, FormulaValue> resolve,
         Func<string, bool>? sheetExists = null) {
         var result = new Evaluation(resolve, sheetExists).Evaluate(root);

@@ -68,7 +68,7 @@ public class WorksheetRemovalTests {
 
         Assert.Empty(sheet.DependencyGraph.GetDependents(0, 0));
         Assert.Equal(1.0, sheet.GetCell(2, 2).Value);
-        Assert.Equal(2, sheet.ActiveCellCount);
+        Assert.Equal(2, sheet.Cells.Count());
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public class WorksheetRemovalTests {
 
         Assert.Empty(sheet.DependencyGraph.GetDependents(0, 2));
         Assert.Empty(sheet.DependencyGraph.GetDependents(1, 0));
-        Assert.Equal(1, sheet.ActiveCellCount);
+        Assert.Single(sheet.Cells);
     }
 
     [Theory]
@@ -123,7 +123,7 @@ public class WorksheetRemovalTests {
         sheet.RemoveRow(1);
         sheet.SetCell(0, 0, "1");
 
-        Assert.Equal(1, sheet.ActiveCellCount);
+        Assert.Single(sheet.Cells);
     }
 
     [Theory]
@@ -141,7 +141,6 @@ public class WorksheetRemovalTests {
         else sheet.RemoveColumn(1);
 
         Assert.Equal("kept", Assert.Single(sheet.Cells).Expression);
-        Assert.Equal(1, sheet.ActiveCellCount);
         var fresh = sheet.GetCell(1, 1);
         Assert.NotSame(removed, fresh);
         Assert.Equal(string.Empty, fresh.Expression);
@@ -160,8 +159,8 @@ public class WorksheetRemovalTests {
         sheet.RemoveRow(2);
         sheet.RemoveColumn(2);
 
-        Assert.Equal(1, sheet.ActiveCellCount);
+        Assert.Single(sheet.Cells);
         Assert.Equal(0, notifications);
-        Assert.Equal((0, 0), Assert.Single(sheet.DependencyGraph.GetDependents(2, 2)));
+        Assert.Equal((sheet, 0, 0), Assert.Single(sheet.DependencyGraph.GetDependents(2, 2)));
     }
 }

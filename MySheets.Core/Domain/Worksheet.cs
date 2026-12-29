@@ -7,8 +7,6 @@ public class Worksheet {
     // Only formulas whose edges were rejected need to be retried after edits.
     private readonly HashSet<Cell> _blocked = new();
 
-    private readonly FormulaEvaluator _evaluator = new();
-
     public string Name { get; internal set; } = "Sheet1";
     public Workbook? Workbook { get; internal set; }
     public DependencyGraph DependencyGraph { get; }
@@ -39,8 +37,7 @@ public class Worksheet {
         var removed = _cells.Keys.Where(isRemoved).ToArray();
         if (removed.Length == 0) return;
 
-        // Detach every cell before recalculating, so no edge can lead to a missing
-        // formula. Edges into removed cells stay: those references are still live.
+        // Keep references to removed coordinates live in case a value is entered again.
         foreach (var key in removed) {
             DependencyGraph.ClearDependencies(key.Row, key.Col);
             _blocked.Remove(_cells[key]);
@@ -52,31 +49,31 @@ public class Worksheet {
     }
 
     public bool IsFormulaValid(string formula) =>
-        string.IsNullOrEmpty(formula) || !formula.StartsWith('=') || _evaluator.IsValid(formula);
+        string.IsNullOrEmpty(formula) || !formula.StartsWith('=') || FormulaParser.Parse(formula) != null;
 
     public void SetCell(int row, int col, string value) {
         var cell = GetCell(row, col);
         DependencyGraph.ClearDependencies(row, col);
         _blocked.Remove(cell);
         cell.Expression = value;
-        if (cell.Type == CellType.Formula) UpdateCellInternal(cell);
+        if (cell.Type == CellType.Formula) BindFormula(cell);
 
         CellStateChanged?.Invoke(row, col);
         Recalculate((row, col));
         RecoverCyclicCells();
     }
 
-    private void UpdateCellInternal(Cell cell) {
+    private void BindFormula(Cell cell) {
         var formula = FormulaParser.Parse(cell.Expression);
         if (formula == null) {
             cell.CalculationValue = FormulaValue.Error;
             return;
         }
 
-        foreach (var (name, row, col) in formula.References().Distinct()) {
+        foreach (var (name, row, col) in formula.References()) {
             var source = ResolveSheet(name);
             if (source == null) continue;
-            if (!DependencyGraph.TryAddDependency(cell.Row, cell.Col, source.DependencyGraph, row, col, out _)) {
+            if (!DependencyGraph.TryAddDependency(cell.Row, cell.Col, (source, row, col))) {
                 DependencyGraph.ClearDependencies(cell.Row, cell.Col);
                 _blocked.Add(cell);
                 cell.CalculationValue = FormulaValue.Cycle;
@@ -96,28 +93,24 @@ public class Worksheet {
     }
 
     private void RetryBlockedCells() {
-        int remaining = _blocked.Count;
-        while (remaining-- > 0 && _blocked.Count > 0) {
-            int before = _blocked.Count;
-            foreach (var cell in _blocked.ToArray()) {
-                _blocked.Remove(cell);
-                UpdateCellInternal(cell);
-                if (_blocked.Contains(cell)) continue;
+        if (_blocked.Count == 0) return;
+        // Retrying can only add edges, so another pass cannot unblock more formulas.
+        foreach (var cell in _blocked.ToArray()) {
+            _blocked.Remove(cell);
+            BindFormula(cell);
+            if (_blocked.Contains(cell)) continue;
 
-                CellStateChanged?.Invoke(cell.Row, cell.Col);
-                Recalculate((cell.Row, cell.Col));
-            }
-            if (_blocked.Count == before) break;
+            CellStateChanged?.Invoke(cell.Row, cell.Col);
+            Recalculate((cell.Row, cell.Col));
         }
     }
 
     private void Recalculate(params (int Row, int Col)[] changed) {
-        // Count incoming edges within the affected subgraph only. A shorter path
-        // to a shared dependent must not trigger it before its other inputs settle.
+        // Shared dependents must wait for every affected input, even on unequal paths.
         var pending = changed.ToDictionary(key => (Sheet: this, key.Row, key.Col), _ => 0);
         var queue = new Queue<(Worksheet Sheet, int Row, int Col)>(pending.Keys);
         while (queue.TryDequeue(out var node)) {
-            foreach (var next in node.Sheet.DependencyGraph.GetDependentCells(node.Row, node.Col)) {
+            foreach (var next in node.Sheet.DependencyGraph.GetDependents(node.Row, node.Col)) {
                 if (pending.TryAdd(next, 0)) queue.Enqueue(next);
                 pending[next]++;
             }
@@ -125,7 +118,7 @@ public class Worksheet {
 
         foreach (var key in changed) queue.Enqueue((this, key.Row, key.Col));
         while (queue.TryDequeue(out var node)) {
-            foreach (var next in node.Sheet.DependencyGraph.GetDependentCells(node.Row, node.Col)) {
+            foreach (var next in node.Sheet.DependencyGraph.GetDependents(node.Row, node.Col)) {
                 if (--pending[next] != 0) continue;
                 var cell = next.Sheet._cells[(next.Row, next.Col)];
                 cell.CalculationValue = FormulaParser.Parse(cell.Expression) is { } formula
@@ -146,6 +139,4 @@ public class Worksheet {
         if (sheet == null) return FormulaValue.Error;
         return sheet._cells.TryGetValue((row, col), out var cell) ? cell.CalculationValue : default;
     }
-
-    public int ActiveCellCount => _cells.Count;
 }

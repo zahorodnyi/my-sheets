@@ -92,7 +92,7 @@ public class FormulaFunctionTests {
         var sheet = new Worksheet();
         sheet.SetCell(1, 1, "=IF(A1>0, \"A1\", \"B1:B5\")");
         Assert.Equal("B1:B5", sheet.GetCell(1, 1).Value);
-        Assert.Equal((1, 1), Assert.Single(sheet.DependencyGraph.GetDependents(0, 0)));
+        Assert.Equal((sheet, 1, 1), Assert.Single(sheet.DependencyGraph.GetDependents(0, 0)));
         Assert.Empty(sheet.DependencyGraph.GetDependents(0, 1));
         sheet.SetCell(0, 0, "2");
         Assert.Equal("A1", sheet.GetCell(1, 1).Value);

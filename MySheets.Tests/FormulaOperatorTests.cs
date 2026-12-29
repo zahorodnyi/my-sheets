@@ -150,7 +150,7 @@ public class FormulaOperatorTests {
     public void WorksheetPreservesTypesAndIgnoresQuotedRanges() {
         var sheet = new Worksheet();
         sheet.SetCell(1, 1, "=\"B1:B5 \"\"B2\"\"\"&A1");
-        Assert.Equal(1, sheet.ActiveCellCount);
+        Assert.Single(sheet.Cells);
         Assert.Empty(sheet.DependencyGraph.GetDependents(0, 1));
         sheet.SetCell(0, 0, "'001");
         Assert.Equal("B1:B5 \"B2\"001", sheet.GetCell(1, 1).Value);

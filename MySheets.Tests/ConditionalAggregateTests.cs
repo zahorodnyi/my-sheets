@@ -56,7 +56,7 @@ public class ConditionalAggregateTests {
         sheet.SetCell(6, 0, "=\"\"");
         sheet.SetCell(0, 1, formula);
         Assert.Equal(expected, sheet.GetCell(0, 1).Value);
-        Assert.Equal(7, sheet.ActiveCellCount);
+        Assert.Equal(7, sheet.Cells.Count());
     }
 
     [Fact]
@@ -101,8 +101,8 @@ public class ConditionalAggregateTests {
     public void SmallerSumRangeExpandsInBothDimensionsAndTracksChanges() {
         var sheet = new Worksheet();
         sheet.SetCell(0, 5, "=IF(TRUE,SUMIF($B$2:A1,F2,$C$3:C3),0)");
-        Assert.Equal(1, sheet.ActiveCellCount);
-        Assert.Equal((0, 5), Assert.Single(sheet.DependencyGraph.GetDependents(3, 3)));
+        Assert.Single(sheet.Cells);
+        Assert.Equal((sheet, 0, 5), Assert.Single(sheet.DependencyGraph.GetDependents(3, 3)));
         sheet.SetCell(1, 5, "food");
         sheet.SetCell(0, 0, "Food");
         sheet.SetCell(1, 1, "FOOD");
