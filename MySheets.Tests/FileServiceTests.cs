@@ -103,7 +103,7 @@ public class FileServiceTests {
     }
 
     [Fact]
-    public void SaveCurrentSheetPreservesCommentsAndMerges() => WithTempXlsx(path => {
+    public void SavingALoadedWorkbookPreservesCommentsAndMerges() => WithTempXlsx(path => {
         CreateWorkbook(path, workbook => {
             var sheet = workbook.AddWorksheet("Budget");
             sheet.Cell("A1").Value = "Rent";
