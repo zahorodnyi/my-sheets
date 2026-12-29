@@ -23,15 +23,6 @@ internal readonly record struct FormulaValue {
     public static FormulaValue Logical(bool value) => new(ValueKind.Boolean, value ? 1 : 0);
     public static FormulaValue String(string text) => new(ValueKind.Text, text: text);
 
-    public static FormulaValue FromObject(object? value) => value switch {
-        null => default,
-        bool flag => Logical(flag),
-        "#ERROR!" => Error,
-        "#CYCLE!" => Cycle,
-        string text => String(text),
-        _ => Numeric(Convert.ToDouble(value, CultureInfo.InvariantCulture))
-    };
-
     public object Result => Kind switch {
         ValueKind.Text => Text!,
         ValueKind.Boolean => IsTrue,

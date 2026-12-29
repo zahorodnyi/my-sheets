@@ -41,7 +41,8 @@ public class Cell {
             return _value switch {
                 FormulaValue formula => formula,
                 string text => FormulaValue.String(text),
-                _ => FormulaValue.FromObject(_value)
+                double number => FormulaValue.Numeric(number),
+                _ => default
             };
         }
         set => _value = value;

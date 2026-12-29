@@ -1,5 +1,6 @@
 using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
+using static MySheets.Tests.FormulaTestHelper;
 
 namespace MySheets.Tests;
 
@@ -262,9 +263,12 @@ public class FormulaTests {
     [InlineData("=A$1")]
     [InlineData("=$a$1")]
     [InlineData("=SUM($A$1:$A$1)")]
-    public void EvaluatorPassesPlainReferenceNamesToResolver(string formula) {
-        var values = new Dictionary<string, object?> { ["A1"] = 7.0 };
-        var result = new FormulaEvaluator().Evaluate(formula, name => values[name]);
+    public void AbsoluteReferencesResolveToLocalCoordinates(string formula) {
+        var result = Evaluate(formula, (sheet, row, col) => {
+            Assert.Null(sheet);
+            Assert.Equal((0, 0), (row, col));
+            return FormulaValue.Numeric(7);
+        });
         Assert.Equal(7.0, result);
     }
 
