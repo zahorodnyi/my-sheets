@@ -346,6 +346,7 @@ public partial class SheetView : UserControl {
     }
 
     private bool HandleKey(Key key, SheetViewModel sheet, bool shift) {
+        if (sheet.Rows.Count == 0 || sheet.ColumnHeaders.Count == 0) return false;
         switch (key) {
             case Key.Delete or Key.Back when sheet.HasSelection:
                 sheet.ClearSelectionContent();
@@ -375,7 +376,6 @@ public partial class SheetView : UserControl {
     }
 
     private void MoveSelection(SheetViewModel sheet, int rows, int cols, bool extend = false) {
-        if (sheet.Rows.Count == 0 || sheet.ColumnHeaders.Count == 0) return;
         extend &= sheet.HasSelection;
         var (row, col) = extend ? sheet.SelectionEnd : (sheet.SelectedCell?.Row ?? 0, sheet.SelectedCell?.Col ?? 0);
         row = Math.Clamp(row + rows, 0, sheet.Rows.Count - 1);

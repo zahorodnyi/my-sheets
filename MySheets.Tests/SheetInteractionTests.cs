@@ -72,6 +72,21 @@ public sealed class SheetInteractionTests : IDisposable {
     }
 
     [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void NavigationKeysAreNotHandledByAnEmptyGrid(bool removeRows) {
+        while (removeRows && Sheet.Rows.Count > 0) Sheet.RemoveRow();
+        while (!removeRows && Sheet.ColumnHeaders.Count > 0) Sheet.RemoveColumn();
+        Settle();
+        var arrow = new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Down };
+        View.RaiseEvent(arrow);
+        Assert.False(arrow.Handled);
+        Assert.True(View.IsFocused);
+        Press(PhysicalKey.Tab);
+        Assert.False(View.IsFocused);
+    }
+
+    [AvaloniaTheory]
     [InlineData(true, true)]
     [InlineData(false, true)]
     [InlineData(true, false)]
