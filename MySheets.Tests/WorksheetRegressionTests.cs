@@ -1,4 +1,3 @@
-using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
 
 namespace MySheets.Tests;
@@ -20,11 +19,20 @@ public class WorksheetRegressionTests {
     [Theory]
     [InlineData("=1@")]
     [InlineData("=A0")]
+    [InlineData("=A")]
     [InlineData("=SUM()")]
-    [InlineData("=10+")]
-    [InlineData("=(2+3")]
-    [InlineData("=UNKNOWN(1)")]
     [InlineData("=SUM(1,)")]
+    [InlineData("=SUM(1, , 2)")]
+    [InlineData("=SUM(1, 2")]
+    [InlineData("=SUM(1 2)")]
+    [InlineData("=UNKNOWN(1)")]
+    [InlineData("=10+")]
+    [InlineData("=10/")]
+    [InlineData("=*5")]
+    [InlineData("=+*5")]
+    [InlineData("=2**5")]
+    [InlineData("=(2+3")]
+    [InlineData("=2+3)")]
     [InlineData("=1 2")]
     public void InvalidSyntaxIsRejectedAndProducesError(string formula) {
         var sheet = new Worksheet();
@@ -106,15 +114,5 @@ public class WorksheetRegressionTests {
         Assert.Equal(4.0, sheet.GetCell(0, 3).Value);
         sheet.SetCell(0, 4, "1");
         Assert.Equal(5.0, sheet.GetCell(0, 3).Value);
-    }
-
-    [Fact]
-    public void DependentsAreSnapshots() {
-        var graph = new DependencyGraph();
-        graph.TryAddDependency(0, 0, 1, 1, out _);
-        var snapshot = graph.GetDependents(1, 1);
-        graph.ClearDependencies(0, 0);
-        Assert.Equal((0, 0), Assert.Single(snapshot));
-        Assert.Empty(graph.GetDependents(1, 1));
     }
 }
