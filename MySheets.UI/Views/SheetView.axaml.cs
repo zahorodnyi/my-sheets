@@ -407,10 +407,8 @@ public partial class SheetView : UserControl {
 
         e.Handled = true;
         bool isSelected = _selectedCell is { } selected && (selected.Row, selected.Col) == cell;
-        if (!isSelected && ActiveEditor is { } editor &&
-            FormulaReferenceHelper.GetTokenContext(editor.Text, editor.CaretIndex) != null) {
+        if (!isSelected && ActiveEditor is { } editor && TryInsertReference(editor, cell, cell, sheet)) {
             _refAnchor = cell;
-            InsertReference(editor, cell, cell, sheet);
         }
         else {
             if (!TryCommitEditor()) return;
@@ -425,15 +423,16 @@ public partial class SheetView : UserControl {
         e.Pointer.Capture(CellPanel);
     }
 
-    private static void InsertReference(TextBox editor, (int Row, int Col) anchor, (int Row, int Col) end, SheetViewModel sheet) {
+    private static bool TryInsertReference(TextBox editor, (int Row, int Col) anchor, (int Row, int Col) end, SheetViewModel sheet) {
         if (editor.Text is not { } text ||
-            FormulaReferenceHelper.GetTokenContext(text, editor.CaretIndex) is not var (start, length)) return;
+            FormulaReferenceHelper.GetTokenContext(text, editor.CaretIndex) is not var (start, length)) return false;
 
         var range = SelectionRange.Between(anchor.Row, anchor.Col, end.Row, end.Col);
         editor.Text = text.Remove(start, length).Insert(start, range.Address);
         editor.CaretIndex = start + range.Address.Length;
         sheet.ShowRefSelection(range);
         editor.Focus();
+        return true;
     }
 
     private void OnPointerMoved(object? sender, PointerEventArgs e) {
@@ -463,7 +462,7 @@ public partial class SheetView : UserControl {
         }
         else if (_isSelecting && GetCellAt(e.GetPosition(OverlayCanvas), sheet) is { } cell) {
             if (_refAnchor is not { } anchor) sheet.UpdateSelection(cell.Row, cell.Col);
-            else if (ActiveEditor is { } editor) InsertReference(editor, anchor, cell, sheet);
+            else if (ActiveEditor is { } editor) TryInsertReference(editor, anchor, cell, sheet);
         }
     }
 
