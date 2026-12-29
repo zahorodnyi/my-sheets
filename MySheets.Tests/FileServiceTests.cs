@@ -156,6 +156,47 @@ public sealed class FileServiceTests : IDisposable {
     }
 
     [Fact]
+    public void RemovingAColumnKeepsNamedRangesAndNearbyComments() {
+        var path = _temp.PathTo("book.xlsx");
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Column(30).Width = 20;
+            data.Cell("AD50").Value = 7;
+            data.Cell("AD50").AddToNamed("Budget");
+            data.Cell("AD1").CreateComment().AddText("removed");
+            data.Cell("AB1").CreateComment().AddText("kept");
+        });
+
+        var window = new MainWindowViewModel();
+        window.LoadWorkbook(path);
+        while (window.ActiveSheet!.ColumnHeaders.Count > 29) window.ActiveSheet.RemoveColumn();
+        window.SaveWorkbook(path);
+        window.LoadWorkbook(path);
+
+        Assert.Equal(29, window.ActiveSheet!.ColumnHeaders.Count);
+        using var saved = new XLWorkbook(path);
+        Assert.Equal("Data!$AD$50:$AD$50", saved.DefinedName("Budget")!.RefersTo);
+        Assert.Equal("AB1", Assert.Single(saved.Worksheet("Data").CellsUsed(XLCellsUsedOptions.Comments)).Address.ToString());
+    }
+
+    [Fact]
+    public void AFailedSaveLeavesTheFileUntouched() {
+        var path = _temp.PathTo("book.xlsx");
+        CreateWorkbook(path, workbook => {
+            var data = workbook.AddWorksheet("Data");
+            data.Cell("A1").InsertTable(new[] { new { Column3 = 1, B = 2, C = 3 } });
+        });
+        var original = File.ReadAllBytes(path);
+
+        var window = new MainWindowViewModel();
+        window.LoadWorkbook(path);
+        window.ActiveSheet!.Worksheet.SetCell(0, 1, "Column3");
+
+        Assert.ThrowsAny<Exception>(() => window.SaveWorkbook(path));
+        Assert.Equal(original, File.ReadAllBytes(path));
+    }
+
+    [Fact]
     public void NewWorkbookUsesSheet1() {
         var path = _temp.PathTo("book.xlsx");
         var worksheet = new Worksheet();

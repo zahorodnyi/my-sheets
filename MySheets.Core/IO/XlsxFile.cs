@@ -16,49 +16,41 @@ internal static class XlsxFile {
     public static void Save(string path, IReadOnlyList<SheetData> sheets, bool updateExisting) {
         using var workbook = updateExisting && File.Exists(path) && new FileInfo(path).Length > 0
             ? new XLWorkbook(path) : new XLWorkbook();
-        // Deleting rows rewrites the formulas of every sheet, so it has to happen before any are written.
-        bool columnsDeleted = false;
-        foreach (var sheet in sheets) columnsDeleted |= RemoveRowsAndColumnsOutsideGrid(workbook, sheet);
-
         int position = 0;
         foreach (var sheet in sheets) {
-            var worksheet = PrepareWorksheet(workbook, sheet.Name, out var formats);
+            var worksheet = PrepareWorksheet(workbook, sheet, out var formats);
             worksheet.Name = sheet.Name;
             worksheet.Position = ++position;
             WriteWorksheet(worksheet, sheet, formats);
         }
         while (workbook.Worksheets.Count > position) workbook.Worksheet(position + 1).Delete();
-        workbook.SaveAs(path);
-        if (columnsDeleted) RemoveDeletedColumnDefinitions(path, sheets);
+
+        using var stream = new MemoryStream();
+        workbook.SaveAs(stream);
+        if (updateExisting) RemoveDefinitionsOutsideGrid(stream, sheets);
+        File.WriteAllBytes(path, stream.ToArray());
     }
 
-    private static bool RemoveRowsAndColumnsOutsideGrid(XLWorkbook workbook, SheetData sheet) {
-        if (!workbook.Worksheets.TryGetWorksheet(sheet.Name, out var worksheet)) return false;
-
-        int rows = sheet.RowCount, columns = sheet.ColumnCount;
-        int savedRows = worksheet.Rows().Select(row => row.RowNumber()).DefaultIfEmpty().Max();
-        int savedColumns = worksheet.Columns().Select(column => column.ColumnNumber()).DefaultIfEmpty().Max();
-        if (savedRows > rows) worksheet.Rows(rows + 1, savedRows).Delete();
-        if (savedColumns <= columns) return false;
-        worksheet.Columns(columns + 1, savedColumns).Delete();
-        return true;
-    }
-
-    // ClosedXML writes the definitions of deleted columns back, which would restore the columns on the next load.
-    private static void RemoveDeletedColumnDefinitions(string path, IEnumerable<SheetData> sheets) {
-        using var document = SpreadsheetDocument.Open(path, true);
+    // Removed rows and columns would come back on the next load.
+    // Deleting them with ClosedXML would shift tables and named ranges, and it writes deleted columns back.
+    private static void RemoveDefinitionsOutsideGrid(Stream stream, IReadOnlyList<SheetData> sheets) {
+        using var document = SpreadsheetDocument.Open(stream, true);
         var workbook = document.WorkbookPart!;
         foreach (var sheet in sheets) {
             var entry = workbook.Workbook!.Descendants<OpenXml.Sheet>().Single(entry => entry.Name == sheet.Name);
-            var definitions = ((WorksheetPart)workbook.GetPartById(entry.Id!)).Worksheet!.GetFirstChild<OpenXml.Columns>();
-            if (definitions == null) continue;
+            var worksheet = ((WorksheetPart)workbook.GetPartById(entry.Id!)).Worksheet!;
+            int rowCount = sheet.RowCount, columnCount = sheet.ColumnCount;
 
-            uint count = (uint)sheet.ColumnCount;
-            foreach (var column in definitions.Elements<OpenXml.Column>().ToList()) {
-                if (column.Min! > count) column.Remove();
-                else if (column.Max! > count) column.Max = count;
+            foreach (var row in worksheet.Descendants<OpenXml.Row>().Where(row => row.RowIndex! > rowCount).ToList()) {
+                if (row.Elements<OpenXml.Cell>().All(cell => !cell.HasChildren)) row.Remove();
             }
-            if (!definitions.HasChildren) definitions.Remove();
+
+            // A definition that reaches the last Excel column holds the default style of the sheet.
+            foreach (var column in worksheet.Descendants<OpenXml.Column>().Where(column => column.Max! < XLHelper.MaxColumnNumber).ToList()) {
+                if (column.Min! > columnCount) column.Remove();
+                else if (column.Max! > columnCount) column.Max = (uint)columnCount;
+            }
+            if (worksheet.GetFirstChild<OpenXml.Columns>() is { HasChildren: false } columns) columns.Remove();
         }
     }
 
@@ -120,19 +112,25 @@ internal static class XlsxFile {
         }
     }
 
-    private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, string sheetName,
+    private static IXLWorksheet PrepareWorksheet(XLWorkbook workbook, SheetData sheet,
         out Dictionary<(int Row, int Col), SavedNumberFormat> numberFormats) {
         numberFormats = [];
-        if (!workbook.Worksheets.TryGetWorksheet(sheetName, out var worksheet)) {
-            return workbook.Worksheets.Add(sheetName);
+        if (!workbook.Worksheets.TryGetWorksheet(sheet.Name, out var worksheet)) {
+            return workbook.Worksheets.Add(sheet.Name);
         }
+
+        int rowCount = sheet.RowCount, columnCount = sheet.ColumnCount;
+        bool InGrid(IXLCell cell) => cell.Address.RowNumber <= rowCount && cell.Address.ColumnNumber <= columnCount;
 
         // Preserve formats that were not loaded into the model, including Excel date and time IDs.
         numberFormats = worksheet.CellsUsed(ReadOptions)
-            .Where(cell => cell.Style.NumberFormat.NumberFormatId != 0)
+            .Where(cell => InGrid(cell) && cell.Style.NumberFormat.NumberFormatId != 0)
             .Select(SavedNumberFormat.From)
             .ToDictionary(format => (format.Row, format.Col));
         worksheet.Clear(XLClearOptions.Contents | XLClearOptions.NormalFormats);
+        foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.Comments).Where(cell => !InGrid(cell)).ToList()) {
+            cell.GetComment().Delete();
+        }
         return worksheet;
     }
 
