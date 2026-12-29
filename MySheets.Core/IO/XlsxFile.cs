@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Packaging;
 using MySheets.Core.Common;
 using MySheets.Core.Domain;
+using OpenXml = DocumentFormat.OpenXml.Spreadsheet;
 
 namespace MySheets.Core.IO;
 
@@ -11,9 +13,13 @@ internal static class XlsxFile {
     private const double PxToCharWidth = 1.0 / 7.0;
     private const XLCellsUsedOptions ReadOptions = XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats;
 
-    public static void Save(string path, IEnumerable<SheetData> sheets, bool updateExisting) {
+    public static void Save(string path, IReadOnlyList<SheetData> sheets, bool updateExisting) {
         using var workbook = updateExisting && File.Exists(path) && new FileInfo(path).Length > 0
             ? new XLWorkbook(path) : new XLWorkbook();
+        // Deleting rows rewrites the formulas of every sheet, so it has to happen before any are written.
+        bool columnsDeleted = false;
+        foreach (var sheet in sheets) columnsDeleted |= RemoveRowsAndColumnsOutsideGrid(workbook, sheet);
+
         int position = 0;
         foreach (var sheet in sheets) {
             var worksheet = PrepareWorksheet(workbook, sheet.Name, out var formats);
@@ -23,6 +29,37 @@ internal static class XlsxFile {
         }
         while (workbook.Worksheets.Count > position) workbook.Worksheet(position + 1).Delete();
         workbook.SaveAs(path);
+        if (columnsDeleted) RemoveDeletedColumnDefinitions(path, sheets);
+    }
+
+    private static bool RemoveRowsAndColumnsOutsideGrid(XLWorkbook workbook, SheetData sheet) {
+        if (!workbook.Worksheets.TryGetWorksheet(sheet.Name, out var worksheet)) return false;
+
+        int rows = sheet.RowCount, columns = sheet.ColumnCount;
+        int savedRows = worksheet.Rows().Select(row => row.RowNumber()).DefaultIfEmpty().Max();
+        int savedColumns = worksheet.Columns().Select(column => column.ColumnNumber()).DefaultIfEmpty().Max();
+        if (savedRows > rows) worksheet.Rows(rows + 1, savedRows).Delete();
+        if (savedColumns <= columns) return false;
+        worksheet.Columns(columns + 1, savedColumns).Delete();
+        return true;
+    }
+
+    // ClosedXML writes the definitions of deleted columns back, which would restore the columns on the next load.
+    private static void RemoveDeletedColumnDefinitions(string path, IEnumerable<SheetData> sheets) {
+        using var document = SpreadsheetDocument.Open(path, true);
+        var workbook = document.WorkbookPart!;
+        foreach (var sheet in sheets) {
+            var entry = workbook.Workbook!.Descendants<OpenXml.Sheet>().Single(entry => entry.Name == sheet.Name);
+            var definitions = ((WorksheetPart)workbook.GetPartById(entry.Id!)).Worksheet!.GetFirstChild<OpenXml.Columns>();
+            if (definitions == null) continue;
+
+            uint count = (uint)sheet.ColumnCount;
+            foreach (var column in definitions.Elements<OpenXml.Column>().ToList()) {
+                if (column.Min! > count) column.Remove();
+                else if (column.Max! > count) column.Max = count;
+            }
+            if (!definitions.HasChildren) definitions.Remove();
+        }
     }
 
     private static void WriteWorksheet(IXLWorksheet worksheet, SheetData sheet,

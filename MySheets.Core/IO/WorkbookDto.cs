@@ -7,7 +7,10 @@ public record SheetData(
     IEnumerable<Cell> Cells,
     Dictionary<int, double> RowHeights,
     Dictionary<int, double> ColumnWidths
-);
+) {
+    public int RowCount => Cells.Select(cell => cell.Row).Concat(RowHeights.Keys).DefaultIfEmpty(-1).Max() + 1;
+    public int ColumnCount => Cells.Select(cell => cell.Col).Concat(ColumnWidths.Keys).DefaultIfEmpty(-1).Max() + 1;
+}
 
 public record CellDto(
     int Row,
