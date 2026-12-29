@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
+using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using MySheets.Tests;
@@ -435,6 +436,10 @@ public sealed class FormulaBarEditingTests : IDisposable {
         }
         Assert.Equal("1", A1.Expression);
     }
+    [AvaloniaFact]
+    public void AppKeepsTheLightThemeItsColorsAreMadeFor() =>
+        Assert.Equal(ThemeVariant.Light, Application.Current!.RequestedThemeVariant);
+
 
     [AvaloniaFact]
     public void FormulaBarFillsTheWindowWidth() {
