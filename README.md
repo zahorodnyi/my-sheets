@@ -1,24 +1,33 @@
 # MySheets
 
-[![.NET](https://img.shields.io/badge/.NET-9.0-blue.svg)](https://dotnet.microsoft.com/download)
-[![License](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
+A small desktop spreadsheet for Windows, macOS and Linux. It's a pet project I build to learn how spreadsheets work inside: parsing formulas, tracking dependencies between cells, and recalculating only what changed.
 
-MySheets is a cross-platform spreadsheet app built with Avalonia UI and .NET 9. It runs on Windows, macOS, and Linux.
+![A monthly budget in MySheets](docs/screenshot.png)
 
-## Features
+## What it can do
 
-- Edit cells in the formula bar and select references directly on the sheet.
-- Calculate expressions such as `=A1+B2` and `=SUM(A1:H7)` with automatic recalculation when inputs change.
-- Use `SUM`, `AVERAGE`, `MIN`, `MAX`, and `MEDIAN` with individual values and ranges.
-- Format cells, undo and redo edits, and save or load sheets in JSON or Excel (.xlsx) format.
+- **Formulas** with 18 functions, from `SUM` and `IF` to `COUNTIF` and `ROUND`. Results update as you edit, and circular references are caught instead of hanging the app.
+- **Several sheets** in one file, with references between them, like `=Rates!B1 * 2`. Renaming a sheet updates the formulas that use it.
+- **Familiar editing**: click cells to insert references, drag the corner handle to fill a series, copy and paste with shifted references, undo and redo.
+- **Formatting**: fonts, colors, borders, alignment, and number, currency, percent and date formats.
+- **Files**: opens and saves Excel (`.xlsx`) and its own JSON format.
 
-## Build and test
+## Run it
 
-Install the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0). From the repository root, run these commands to build the solution and run the xUnit tests.
+You need the [.NET 9 SDK](https://dotnet.microsoft.com/download/dotnet/9.0).
 
 ```bash
-dotnet build MySheets.sln
-dotnet test
+dotnet run --project MySheets.UI
 ```
 
-Launch the desktop app with `dotnet run --project MySheets.UI`.
+Run the tests with `dotnet test`.
+
+## How it's organized
+
+- `MySheets.Core` holds the formula engine, the workbook model and file handling. It knows nothing about the UI.
+- `MySheets.UI` is the desktop app, built with [Avalonia](https://avaloniaui.net).
+- `MySheets.Tests` covers both, including UI tests that run without a screen.
+
+## License
+
+[MIT](LICENSE)
