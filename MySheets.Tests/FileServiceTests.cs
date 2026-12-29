@@ -76,7 +76,7 @@ public class FileServiceTests {
                 new(8, 8)
             ];
             new FileService().SaveWorkbook(path, [
-                ("Data", cells, new() { [1] = 28 }, new() { [1] = 98 })
+                new("Data", cells, new() { [1] = 28 }, new() { [1] = 98 })
             ], updateExisting: false);
             if (extension == ".xlsx") {
                 using var workbook = new XLWorkbook(path);
@@ -319,7 +319,7 @@ public class FileServiceTests {
         try {
             string[] expressions = ["'00123", "'=2+3", "TRUE", "2024-01-15", "=1+1"];
             var cells = expressions.Select((e, i) => new Cell(i, 0) { Expression = e });
-            new FileService().SaveWorkbook(path, [("Data", cells, new(), new())], updateExisting: false);
+            new FileService().SaveWorkbook(path, [new("Data", cells, new(), new())], updateExisting: false);
             var sheet = Load(path);
             Assert.Equal("Data", sheet.SheetName);
             Assert.Equal(expressions, sheet.Cells.Select(c => c.Expression));
@@ -357,5 +357,5 @@ public class FileServiceTests {
     private static SheetDto Load(string path) => Assert.Single(new FileService().LoadWorkbook(path).Sheets);
 
     private static void Save(string path, Worksheet worksheet) =>
-        new FileService().SaveWorkbook(path, [(worksheet.Name, worksheet.Cells, new(), new())], updateExisting: true);
+        new FileService().SaveWorkbook(path, [new(worksheet.Name, worksheet.Cells, new(), new())], updateExisting: true);
 }

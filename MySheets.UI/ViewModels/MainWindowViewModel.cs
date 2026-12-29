@@ -294,7 +294,7 @@ public partial class MainWindowViewModel : ObservableObject {
     private void SaveWorkbook(string path, SheetViewModel? excluded) {
         if (Sheets.Count == 0) return;
         var tabs = Sheets.Where(sheet => sheet != excluded);
-        _fileService.SaveWorkbook(path, tabs.Select(sheet => (
+        _fileService.SaveWorkbook(path, tabs.Select(sheet => new SheetData(
             sheet.Name, sheet.Worksheet.Cells,
             Enumerable.Range(0, sheet.Rows.Count).ToDictionary(i => i, i => sheet.Rows[i].Height),
             Enumerable.Range(0, sheet.ColumnHeaders.Count).ToDictionary(i => i, i => sheet.ColumnHeaders[i].Width))),

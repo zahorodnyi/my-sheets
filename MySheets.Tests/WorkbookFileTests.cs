@@ -38,8 +38,8 @@ public sealed class WorkbookFileTests : IDisposable {
         var path = Path.Combine(_directory, "book.xlsx");
         var formula = new Cell(0, 0) { Expression = "=Q1!A1&'Q1'!B2&\"Q1!C3\"" };
         _files.SaveWorkbook(path, [
-            ("Total", [formula], new(), new()),
-            ("Q1", [], new(), new())
+            new("Total", [formula], new(), new()),
+            new("Q1", [], new(), new())
         ], updateExisting: false);
         Assert.Equal("='Q1'!A1&'Q1'!B2&\"Q1!C3\"", Assert.Single(_files.LoadWorkbook(path).Sheets[0].Cells).Expression);
     }
@@ -52,14 +52,14 @@ public sealed class WorkbookFileTests : IDisposable {
         var cell = new Cell(1, 2) { Expression = "42", IsBold = true };
         var formula = new Cell(0, 0) { Expression = "='My Budget'!C2" };
         _files.SaveWorkbook(path, [
-            ("Old", [], new(), new()),
-            ("My Budget", [], new(), new()),
-            ("Total", [], new(), new())
+            new("Old", [], new(), new()),
+            new("My Budget", [], new(), new()),
+            new("Total", [], new(), new())
         ], updateExisting: false);
         _files.SaveWorkbook(path, [
-            ("Total", [formula], new(), new()),
-            ("My Budget", [cell], new() { [1] = 32 }, new() { [2] = 98 }),
-            ("Empty", [], new(), new())
+            new("Total", [formula], new(), new()),
+            new("My Budget", [cell], new() { [1] = 32 }, new() { [2] = 98 }),
+            new("Empty", [], new(), new())
         ], updateExisting: true);
 
         var sheets = _files.LoadWorkbook(path).Sheets;

@@ -11,8 +11,7 @@ internal static class XlsxFile {
     private const double PxToCharWidth = 1.0 / 7.0;
     private const XLCellsUsedOptions ReadOptions = XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats;
 
-    public static void Save(string path, IEnumerable<(string Name, IEnumerable<Cell> Cells,
-        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets, bool updateExisting) {
+    public static void Save(string path, IEnumerable<SheetData> sheets, bool updateExisting) {
         using var workbook = updateExisting && File.Exists(path) && new FileInfo(path).Length > 0
             ? new XLWorkbook(path) : new XLWorkbook();
         int position = 0;
@@ -20,25 +19,24 @@ internal static class XlsxFile {
             var worksheet = PrepareWorksheet(workbook, sheet.Name, out var formats);
             worksheet.Name = sheet.Name;
             worksheet.Position = ++position;
-            WriteWorksheet(worksheet, sheet.Cells, sheet.RowHeights, sheet.ColumnWidths, formats);
+            WriteWorksheet(worksheet, sheet, formats);
         }
         while (workbook.Worksheets.Count > position) workbook.Worksheet(position + 1).Delete();
         workbook.SaveAs(path);
     }
 
-    private static void WriteWorksheet(IXLWorksheet worksheet, IEnumerable<Cell> cells,
-        Dictionary<int, double> rowHeights, Dictionary<int, double> colWidths,
+    private static void WriteWorksheet(IXLWorksheet worksheet, SheetData sheet,
         Dictionary<(int Row, int Col), SavedNumberFormat> numberFormats) {
-        foreach (var (row, height) in rowHeights) {
+        foreach (var (row, height) in sheet.RowHeights) {
             worksheet.Row(row + 1).Height = height * PxToPoints;
         }
 
-        foreach (var (col, width) in colWidths) {
+        foreach (var (col, width) in sheet.ColumnWidths) {
             worksheet.Column(col + 1).Width = width * PxToCharWidth;
         }
 
         var fontName = worksheet.Style.Font.FontName;
-        foreach (var cell in cells) {
+        foreach (var cell in sheet.Cells) {
             if (cell.HasExplicitNumberFormat) numberFormats.Remove((cell.Row + 1, cell.Col + 1));
             if (!FileService.ShouldSave(cell)) continue;
 

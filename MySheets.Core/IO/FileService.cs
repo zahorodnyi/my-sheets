@@ -19,29 +19,25 @@ public class FileService {
         cell.BorderThickness != CellDefaults.BorderThickness ||
         cell.TextAlignment != CellDefaults.TextAlignment;
 
-    public void SaveWorkbook(string path, IEnumerable<(string Name, IEnumerable<Cell> Cells,
-        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets, bool updateExisting) {
+    public void SaveWorkbook(string path, IEnumerable<SheetData> sheets, bool updateExisting) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
             XlsxFile.Save(path, sheets, updateExisting);
             return;
         }
 
-        var data = new WorkbookDto {
-            Sheets = sheets.Select(s => ToDto(s.Name, s.Cells, s.RowHeights, s.ColumnWidths)).ToList()
-        };
+        var data = new WorkbookDto { Sheets = sheets.Select(ToDto).ToList() };
         File.WriteAllText(path, JsonSerializer.Serialize(data, JsonOptions));
     }
 
-    private static SheetDto ToDto(string name, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights,
-        Dictionary<int, double> colWidths) => new() {
-            SheetName = name,
-            Cells = cells.Where(ShouldSave).Select(c => new CellDto(
-                c.Row, c.Col, c.Expression, c.FontSize, c.IsBold, c.IsItalic,
-                c.TextColor, c.BackgroundColor, c.BorderThickness, c.TextAlignment,
-                c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat)).ToList(),
-            RowHeights = rowHeights,
-            ColumnWidths = colWidths
-        };
+    private static SheetDto ToDto(SheetData sheet) => new() {
+        SheetName = sheet.Name,
+        Cells = sheet.Cells.Where(ShouldSave).Select(c => new CellDto(
+            c.Row, c.Col, c.Expression, c.FontSize, c.IsBold, c.IsItalic,
+            c.TextColor, c.BackgroundColor, c.BorderThickness, c.TextAlignment,
+            c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat)).ToList(),
+        RowHeights = sheet.RowHeights,
+        ColumnWidths = sheet.ColumnWidths
+    };
 
     public WorkbookDto LoadWorkbook(string path) {
         if (!File.Exists(path)) throw new FileNotFoundException("File not found", path);
