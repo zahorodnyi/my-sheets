@@ -1,35 +1,16 @@
-using MySheets.Core.Common;
 using static MySheets.Core.Calculation.FormulaValue;
 
 namespace MySheets.Core.Calculation;
 
-public class FormulaEvaluator {
-    public object Evaluate(string expression, Func<string, object?> getVariableValue) {
-        if (string.IsNullOrEmpty(expression)) return string.Empty;
-        var root = FormulaParser.Parse(expression);
-        if (root == null) return Error.Result;
-
-        FormulaValue Resolve(string? sheet, int row, int col) {
-            string name = FormattableString.Invariant($"{CellReferenceUtility.GetColumnName(col)}{row + 1}");
-            try {
-                if (sheet != null) name = CellReferenceUtility.FormatSheetName(sheet) + "!" + name;
-                return FromObject(getVariableValue(name));
-            }
-            catch (Exception ex) when (ex is FormatException or ArgumentException or ArithmeticException or InvalidCastException) {
-                return Error;
-            }
-        }
-        return Evaluate(root, Resolve).Result;
-    }
-
+internal static class FormulaEvaluator {
     internal static FormulaValue Evaluate(Expression root, Func<string?, int, int, FormulaValue> resolve,
-        Func<string, bool>? sheetExists = null) {
+        Func<string, bool> sheetExists) {
         var result = new Evaluation(resolve, sheetExists).Evaluate(root);
         // Keep blanks distinct within expressions, but publish the same zero that the cell displays.
         return result.Kind == ValueKind.Blank ? Numeric(0) : result;
     }
 
-    private sealed class Evaluation(Func<string?, int, int, FormulaValue> resolve, Func<string, bool>? sheetExists) {
+    private sealed class Evaluation(Func<string?, int, int, FormulaValue> resolve, Func<string, bool> sheetExists) {
         public FormulaValue Evaluate(Expression expression) {
             switch (expression) {
                 case Literal literal:
@@ -198,7 +179,7 @@ public class FormulaEvaluator {
                 Reference reference => reference.Sheet,
                 _ => null
             };
-            return name != null && sheetExists?.Invoke(name) == false;
+            return name != null && !sheetExists(name);
         }
 
         private FormulaValue Count(Call call) {

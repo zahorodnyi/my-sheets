@@ -1,4 +1,3 @@
-using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
 
 namespace MySheets.Tests;
@@ -167,7 +166,9 @@ public class ConditionalAggregateTests {
     [InlineData("=SUMIF(A1:A2,1,B1:B2,1)")]
     [InlineData("=SUMIF(A1:A2,1,B2147483647:B2147483647)")]
     public void RequiresCorrectArgumentTypesAndCount(string formula) {
-        Assert.False(new Worksheet().IsFormulaValid(formula));
-        Assert.Equal("#ERROR!", new FormulaEvaluator().Evaluate(formula, _ => null));
+        var sheet = new Worksheet();
+        Assert.False(sheet.IsFormulaValid(formula));
+        sheet.SetCell(0, 2, formula);
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 2).Value);
     }
 }

@@ -1,5 +1,6 @@
 using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
+using static MySheets.Tests.FormulaTestHelper;
 
 namespace MySheets.Tests;
 
@@ -12,7 +13,7 @@ public class FormulaFunctionTests {
     [InlineData("=AND(\"label\",TRUE)", "#ERROR!")]
     [InlineData("=OR(\"label\",FALSE)", "#ERROR!")]
     public void LogicalAggregatesSkipReferencedTextOnly(string formula, object expected) {
-        Assert.Equal(expected, new FormulaEvaluator().Evaluate(formula, _ => "label"));
+        Assert.Equal(expected, Evaluate(formula, (_, _, _) => FormulaValue.String("label")));
     }
 
     [Theory]
@@ -54,7 +55,7 @@ public class FormulaFunctionTests {
     [InlineData("=MOD(-7,-3)", -1.0)]
     [InlineData("=MOD(7,0)", "#ERROR!")]
     public void EvaluatesLogicAndMath(string formula, object expected) {
-        Assert.Equal(expected, new FormulaEvaluator().Evaluate(formula, _ => null));
+        Assert.Equal(expected, Evaluate(formula));
     }
 
     [Theory]
@@ -63,7 +64,7 @@ public class FormulaFunctionTests {
     [InlineData("=IF(FALSE,A1)", false)]
     [InlineData("=IFERROR(42,A1)", 42.0)]
     public void UnselectedArgumentsAreNeverResolved(string formula, object expected) {
-        Assert.Equal(expected, new FormulaEvaluator().Evaluate(formula, _ => throw new InvalidOperationException()));
+        Assert.Equal(expected, Evaluate(formula, (_, _, _) => throw new InvalidOperationException()));
     }
 
     [Theory]
@@ -83,8 +84,10 @@ public class FormulaFunctionTests {
     [InlineData("=SQRT(1,2)")]
     [InlineData("=MOD(3)")]
     public void InvalidArgumentsFailBeforeEvaluation(string formula) {
-        Assert.False(new Worksheet().IsFormulaValid(formula));
-        Assert.Equal("#ERROR!", new FormulaEvaluator().Evaluate(formula, _ => null));
+        var sheet = new Worksheet();
+        Assert.False(sheet.IsFormulaValid(formula));
+        sheet.SetCell(0, 2, formula);
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 2).Value);
     }
 
     [Fact]
@@ -133,6 +136,9 @@ public class FormulaFunctionTests {
     [InlineData("AND")]
     [InlineData("OR")]
     public void LogicalRangesRequireAtLeastOneLogicalOrNumericValue(string name) {
-        Assert.Equal("#ERROR!", new FormulaEvaluator().Evaluate($"={name}(A1:A2)", key => key == "A1" ? "x" : null));
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, "x");
+        sheet.SetCell(0, 1, $"={name}(A1:A2)");
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 1).Value);
     }
 }

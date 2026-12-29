@@ -10,6 +10,7 @@ internal static partial class CellLiteral {
     private const string DateFormat = "yyyy-MM-dd";
     private const string DateTimeFormat = "yyyy-MM-dd HH:mm:ss.FFF";
 
+    // Earlier dates have no Excel serial number.
     private static readonly DateTime MinDate = new(1899, 12, 31);
 
     [GeneratedRegex(@"\A([0-9]{1,8}):([0-5][0-9]):([0-5][0-9](?:\.[0-9]{1,3})?)\z")]

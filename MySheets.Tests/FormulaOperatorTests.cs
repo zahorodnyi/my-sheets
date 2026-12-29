@@ -1,6 +1,7 @@
 using System.Globalization;
 using MySheets.Core.Calculation;
 using MySheets.Core.Domain;
+using static MySheets.Tests.FormulaTestHelper;
 
 namespace MySheets.Tests;
 
@@ -9,12 +10,12 @@ public class FormulaOperatorTests {
     [InlineData("b2:A1")]
     [InlineData("$B$2:A$1")]
     public void ReversedRangesResolveInRowOrder(string range) {
-        var addresses = new List<string>();
-        new FormulaEvaluator().Evaluate($"=SUM({range})+C1", address => {
-            addresses.Add(address);
-            return 1;
+        var addresses = new List<(int Row, int Col)>();
+        Evaluate($"=SUM({range})+C1", (_, row, col) => {
+            addresses.Add((row, col));
+            return FormulaValue.Numeric(1);
         });
-        Assert.Equal(["A1", "B1", "A2", "B2", "C1"], addresses);
+        Assert.Equal([(0, 0), (0, 1), (1, 0), (1, 1), (0, 2)], addresses);
     }
 
     [Fact]
@@ -82,9 +83,8 @@ public class FormulaOperatorTests {
     [InlineData("=-0")]
     [InlineData("=ROUND(-0.4,0)")]
     public void ZeroHasNoNegativeSign(string formula) {
-        var evaluator = new FormulaEvaluator();
-        Assert.False(double.IsNegative(Assert.IsType<double>(evaluator.Evaluate(formula, _ => null))));
-        Assert.Equal("0x", evaluator.Evaluate(formula + "&\"x\"", _ => null));
+        Assert.False(double.IsNegative(Assert.IsType<double>(Evaluate(formula))));
+        Assert.Equal("0x", Evaluate(formula + "&\"x\""));
     }
 
     [Theory]
@@ -118,7 +118,7 @@ public class FormulaOperatorTests {
     [InlineData("=\"\">A1", false)]
     [InlineData("=A1<TRUE", true)]
     public void EvaluatesTypedOperators(string formula, object expected) {
-        Assert.Equal(expected, new FormulaEvaluator().Evaluate(formula, _ => null));
+        Assert.Equal(expected, Evaluate(formula));
     }
 
     [Theory]
@@ -134,8 +134,10 @@ public class FormulaOperatorTests {
     [InlineData("=TRUE FALSE")]
     [InlineData("=1.2.3")]
     public void InvalidSyntaxFailsValidationAndEvaluation(string formula) {
-        Assert.False(new Worksheet().IsFormulaValid(formula));
-        Assert.Equal("#ERROR!", new FormulaEvaluator().Evaluate(formula, _ => null));
+        var sheet = new Worksheet();
+        Assert.False(sheet.IsFormulaValid(formula));
+        sheet.SetCell(0, 2, formula);
+        Assert.Equal("#ERROR!", sheet.GetCell(0, 2).Value);
     }
 
     [Theory]
@@ -143,7 +145,7 @@ public class FormulaOperatorTests {
     [InlineData(double.PositiveInfinity)]
     [InlineData(double.NegativeInfinity)]
     public void NonFiniteInputsAreErrors(double input) {
-        Assert.Equal("#ERROR!", new FormulaEvaluator().Evaluate("=A1", _ => input));
+        Assert.Equal("#ERROR!", Evaluate("=A1", (_, _, _) => FormulaValue.Numeric(input)));
     }
 
     [Fact]
@@ -151,7 +153,7 @@ public class FormulaOperatorTests {
         var original = CultureInfo.CurrentCulture;
         try {
             CultureInfo.CurrentCulture = new CultureInfo("de-DE");
-            Assert.Equal("x3.14", new FormulaEvaluator().Evaluate("=\"x\"&3.14", _ => null));
+            Assert.Equal("x3.14", Evaluate("=\"x\"&3.14"));
         }
         finally {
             CultureInfo.CurrentCulture = original;
