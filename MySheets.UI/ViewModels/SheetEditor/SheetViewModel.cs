@@ -193,7 +193,7 @@ public partial class SheetViewModel : ObservableObject {
     private void UpdateSelectionBounds() {
         if (SelectedCell is not { } cell) return;
         ActiveCellBounds = GetBounds(new SelectionRange(cell.Row, cell.Row, cell.Col, cell.Col));
-        SelectionBounds = GetBounds(Selection);
+        SelectionBounds = SelectionEnd == (cell.Row, cell.Col) ? ActiveCellBounds : GetBounds(Selection);
     }
 
     partial void OnSelectedCellChanged(CellViewModel? oldValue, CellViewModel? newValue) {
@@ -270,8 +270,8 @@ public partial class SheetViewModel : ObservableObject {
 
     internal void ApplyAndFitRows(SelectionRange range, Action<CellViewModel> apply) => History.Group(() => {
         foreach (var row in Rows.Take(range.Rows)) {
-            var cells = row.Cells.Take(range.Cols).ToList();
-            cells.ForEach(apply);
+            var cells = row.Cells.Take(range.Cols);
+            foreach (var cell in cells) apply(cell);
             FitRowHeight(row, cells.Max(cell => cell.FontSize));
         }
     });
