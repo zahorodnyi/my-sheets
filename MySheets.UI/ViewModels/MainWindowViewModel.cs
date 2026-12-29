@@ -297,7 +297,8 @@ public partial class MainWindowViewModel : ObservableObject {
         _fileService.SaveWorkbook(path, tabs.Select(sheet => (
             sheet.Name, sheet.Worksheet.Cells,
             Enumerable.Range(0, sheet.Rows.Count).ToDictionary(i => i, i => sheet.Rows[i].Height),
-            Enumerable.Range(0, sheet.ColumnHeaders.Count).ToDictionary(i => i, i => sheet.ColumnHeaders[i].Width))));
+            Enumerable.Range(0, sheet.ColumnHeaders.Count).ToDictionary(i => i, i => sheet.ColumnHeaders[i].Width))),
+            updateExisting: path == (WorkbookFilePath ?? ActiveSheet?.FilePath));
 
         WorkbookFilePath = path;
         _structureChanged = false;

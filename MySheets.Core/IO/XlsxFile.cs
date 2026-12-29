@@ -12,8 +12,8 @@ internal static class XlsxFile {
     private const XLCellsUsedOptions ReadOptions = XLCellsUsedOptions.AllContents | XLCellsUsedOptions.NormalFormats;
 
     public static void Save(string path, IEnumerable<(string Name, IEnumerable<Cell> Cells,
-        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets) {
-        using var workbook = File.Exists(path) && new FileInfo(path).Length > 0
+        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets, bool updateExisting) {
+        using var workbook = updateExisting && File.Exists(path) && new FileInfo(path).Length > 0
             ? new XLWorkbook(path) : new XLWorkbook();
         int position = 0;
         foreach (var sheet in sheets) {
@@ -209,7 +209,12 @@ internal static class XlsxFile {
                 style.Fill.PatternType == XLFillPatternValues.None
                     ? CellDefaults.BackgroundColor
                     : ReadColor(style.Fill.BackgroundColor, CellDefaults.BackgroundColor),
-                thickness == "0,0,0,0" ? CellDefaults.BorderThickness : thickness,
+                thickness switch {
+                    "0,0,0,0" => CellDefaults.BorderThickness,
+                    // The compact right/bottom pair is reserved for the default grid.
+                    CellDefaults.BorderThickness => "0, 0, 1, 1",
+                    _ => thickness
+                },
                 style.Alignment.Horizontal == XLAlignmentHorizontalValues.General
                     ? CellDefaults.TextAlignment
                     : style.Alignment.Horizontal.ToString(),

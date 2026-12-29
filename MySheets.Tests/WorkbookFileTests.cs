@@ -35,7 +35,10 @@ public sealed class WorkbookFileTests : IDisposable {
     public void XlsxQuotesManuallyEnteredSheetNamesWithoutChangingTextOrQuotedReferences() {
         var path = Path.Combine(_directory, "book.xlsx");
         var formula = new Cell(0, 0) { Expression = "=Q1!A1&'Q1'!B2&\"Q1!C3\"" };
-        _files.SaveWorkbook(path, [("Total", [formula], new(), new()), ("Q1", [], new(), new())]);
+        _files.SaveWorkbook(path, [
+            ("Total", [formula], new(), new()),
+            ("Q1", [], new(), new())
+        ], updateExisting: false);
         Assert.Equal("='Q1'!A1&'Q1'!B2&\"Q1!C3\"", Assert.Single(_files.LoadWorkbook(path).Sheets[0].Cells).Expression);
     }
 
@@ -50,12 +53,12 @@ public sealed class WorkbookFileTests : IDisposable {
             ("Old", [], new(), new()),
             ("My Budget", [], new(), new()),
             ("Total", [], new(), new())
-        ]);
+        ], updateExisting: false);
         _files.SaveWorkbook(path, [
             ("Total", [formula], new(), new()),
             ("My Budget", [cell], new() { [1] = 32 }, new() { [2] = 98 }),
             ("Empty", [], new(), new())
-        ]);
+        ], updateExisting: true);
 
         var sheets = _files.LoadWorkbook(path).Sheets;
         Assert.Equal(["Total", "My Budget", "Empty"], sheets.Select(s => s.SheetName));
