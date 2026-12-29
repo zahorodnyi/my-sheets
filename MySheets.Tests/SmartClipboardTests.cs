@@ -138,6 +138,25 @@ public class SmartClipboardTests {
         Assert.False(_sheet.History.CanUndo);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void PasteStartsAtTheTopLeftCellOfAReversedSelection(bool external) {
+        _sheet.Rows[9].Cells[8].Expression = "x";
+        _sheet.Rows[9].Cells[9].Expression = "y";
+        _sheet.StartSelection(9, 8);
+        _sheet.UpdateSelection(9, 9);
+        string text = external ? "x\ty\r\n" : _sheet.CopySelection();
+        _sheet.StartSelection(2, 2);
+        _sheet.UpdateSelection(0, 0);
+        _sheet.PasteData(text);
+        Assert.Equal("x", _sheet.Rows[0].Cells[0].Expression);
+        Assert.Equal("y", _sheet.Rows[0].Cells[1].Expression);
+        Assert.Empty(_sheet.Rows[2].Cells[2].Expression);
+        Assert.Equal("A1:B1", _sheet.CurrentAddress);
+        Assert.Same(_sheet.Rows[0].Cells[0], _sheet.SelectedCell);
+    }
+
     [Fact]
     public void EmptyStyledCellCanBeCopied() {
         _sheet.StartSelection(0, 0);

@@ -42,8 +42,9 @@ public partial class SheetViewModel {
             });
         });
 
-        StartSelection(Math.Min(source.StartRow, target.StartRow), Math.Min(source.StartCol, target.StartCol));
-        UpdateSelection(Math.Max(source.EndRow, target.EndRow), Math.Max(source.EndCol, target.EndCol));
+        Select(new SelectionRange(
+            Math.Min(source.StartRow, target.StartRow), Math.Max(source.EndRow, target.EndRow),
+            Math.Min(source.StartCol, target.StartCol), Math.Max(source.EndCol, target.EndCol)));
     }
 
     private readonly record struct LinearSeries(double First, double Step) {
