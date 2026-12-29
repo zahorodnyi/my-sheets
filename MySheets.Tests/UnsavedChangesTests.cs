@@ -74,6 +74,28 @@ public class UnsavedChangesTests {
         Assert.False(sheet.HasUnsavedChanges);
     }
 
+    [Fact]
+    public void ToolbarCommandsWithoutASelectionChangeNothing() {
+        var viewModel = new MainWindowViewModel();
+        var sheet = viewModel.ActiveSheet!;
+        sheet.Worksheet.SetCell(0, 0, "0.5");
+        Assert.Null(sheet.SelectedCell);
+
+        viewModel.ApplyNumberFormatCommand.Execute("0%");
+        viewModel.CurrentFontSize = 30;
+        sheet.ToggleBold();
+        sheet.ApplyBorderSelection("All");
+        sheet.ClearSelectionContent();
+
+        var cell = sheet.Rows[0].Cells[0];
+        Assert.Equal("0.5", cell.Value);
+        Assert.Equal(12, cell.FontSize);
+        Assert.False(cell.IsBold);
+        Assert.Equal(default, cell.BorderThickness);
+        Assert.False(viewModel.HasUnsavedChanges);
+        Assert.False(sheet.History.CanUndo);
+    }
+
     [Theory]
     [InlineData(".json")]
     [InlineData(".xlsx")]
