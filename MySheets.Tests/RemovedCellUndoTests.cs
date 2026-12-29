@@ -18,7 +18,7 @@ public class RemovedCellUndoTests {
         Last.Expression = "7";
         Last.Expression = "8";
         _sheet.StartSelection(49, 24);
-        _sheet.ApplyStyleToSelection(cell => cell.IsBold = true);
+        _sheet.ApplyToSelection(cell => cell.IsBold = true);
         _sheet.SetFontSizeForSelection(30);
         Assert.Equal("13", Total.Value);
 

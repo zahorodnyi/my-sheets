@@ -1,5 +1,6 @@
 using System;
 using System.Globalization;
+using System.Linq;
 using MySheets.Core.Common;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
@@ -8,7 +9,7 @@ public partial class SheetViewModel {
     /// <summary>Extend the current selection to a cell directly above, below, left or right of it.</summary>
     public void FillRange(int row, int col) {
         var source = Selection;
-        if (SelectedCell == null || !IsInGrid(row, col) || source.FillTarget(row, col) is not { } target) {
+        if (!HasSelection || !IsInGrid(row, col) || source.FillTarget(row, col) is not { } target) {
             return;
         }
 
@@ -23,23 +24,19 @@ public partial class SheetViewModel {
             vertical ? Rows[index].Cells[slice] : Rows[slice].Cells[index];
 
         // Each column (or row for horizontal fills) has its own pattern.
-        var series = new LinearSeries?[lastSlice - firstSlice + 1];
-        for (int slice = firstSlice; slice <= lastSlice; slice++) {
-            series[slice - firstSlice] = LinearSeries.TryCreate(length, i => SourceCell(slice, first + i));
-        }
+        var series = Enumerable.Range(firstSlice, lastSlice - firstSlice + 1)
+            .Select(slice => LinearSeries.TryCreate(length, i => SourceCell(slice, first + i))).ToArray();
 
-        History.Group(() => {
-            ApplyCells(target, cell => {
-                int slice = vertical ? cell.Col : cell.Row;
-                int offset = (vertical ? cell.Row : cell.Col) - first;
-                // Normalize negative remainders so the previous cell wraps to the end of the pattern.
-                int index = first + (offset % length + length) % length;
-                var original = SourceCell(slice, index);
-                string expression = series[slice - firstSlice]?.ValueAt(offset)
-                    ?? CellReferenceUtility.ShiftFormulaReferences(original.Expression,
-                        cell.Row - original.Row, cell.Col - original.Col);
-                CellSnapshot.From(original).Apply(cell, expression);
-            });
+        ApplyAndFitRows(target, cell => {
+            int slice = vertical ? cell.Col : cell.Row;
+            int offset = (vertical ? cell.Row : cell.Col) - first;
+            // Normalize negative remainders so the previous cell wraps to the end of the pattern.
+            int index = first + (offset % length + length) % length;
+            var original = SourceCell(slice, index);
+            string expression = series[slice - firstSlice]?.ValueAt(offset)
+                ?? CellReferenceUtility.ShiftFormulaReferences(original.Expression,
+                    cell.Row - original.Row, cell.Col - original.Col);
+            CellSnapshot.From(original).Apply(cell, expression);
         });
 
         Select(new SelectionRange(

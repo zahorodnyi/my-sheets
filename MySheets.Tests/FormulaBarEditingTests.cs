@@ -366,6 +366,34 @@ public sealed class FormulaBarEditingTests : IDisposable {
         Assert.Equal("=SUM(B2:C4)", A1.Expression);
     }
 
+    [AvaloniaTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TypingAfterAClickedReferenceRemovesItsHighlight(bool useFormulaBar) {
+        if (useFormulaBar) {
+            Focus(FormulaBar);
+        }
+        Type("=");
+        _window.MouseDown(CellPoint(1, 1), MouseButton.Left);
+        _window.MouseUp(CellPoint(1, 1), MouseButton.Left);
+        Settle();
+        Assert.True(Sheet.IsRefSelectionVisible);
+        Assert.Equal(new Rect(120, 25, 120, 25), Sheet.RefSelectionBounds);
+        Type("+1");
+        Assert.False(Sheet.IsRefSelectionVisible);
+        Assert.Equal("=B2+1", FormulaBar.Text);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(RawInputModifiers.Control | RawInputModifiers.Alt, "€")]
+    [InlineData(RawInputModifiers.Control, "")]
+    public void AltGrTypesIntoTheSheetButShortcutsDoNot(RawInputModifiers modifiers, string expected) {
+        _window.KeyPressQwerty(PhysicalKey.E, modifiers);
+        Type("€");
+        Assert.Equal(expected, FormulaBar.Text);
+        Assert.Equal(expected.Length > 0, FloatingEditor.IsVisible);
+    }
+
     [AvaloniaFact]
     public void FormulaBarFollowsSelectionHistoryClearingAndSheets() {
         Commit("5");

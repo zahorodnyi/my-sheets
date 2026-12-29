@@ -1,6 +1,5 @@
 using System;
 using System.Text.RegularExpressions;
-using MySheets.Core.Common;
 
 namespace MySheets.UI.Views;
 
@@ -49,13 +48,4 @@ internal static partial class FormulaReferenceHelper {
     }
 
     private static bool IsReferenceChar(char value) => char.IsLetterOrDigit(value) || value is '$' or ':' or '_' or '.';
-
-    public static (string Text, int Caret) Replace(string text, (int Start, int Length) token,
-        int anchorRow, int anchorCol, int row, int col) {
-        string reference = $"{CellReferenceUtility.GetColumnName(anchorCol)}{anchorRow + 1}";
-        if (anchorRow != row || anchorCol != col) {
-            reference += $":{CellReferenceUtility.GetColumnName(col)}{row + 1}";
-        }
-        return (text.Remove(token.Start, token.Length).Insert(token.Start, reference), token.Start + reference.Length);
-    }
 }

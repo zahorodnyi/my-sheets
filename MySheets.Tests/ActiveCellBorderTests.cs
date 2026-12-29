@@ -44,7 +44,7 @@ public class ActiveCellBorderTests {
         sheet.SetFontSizeForSelection(30);
 
         Assert.Equal(new Rect(120, 42, 120, 42), GetRect(border));
-        Assert.Equal(84, sheet.SelectionHeight);
+        Assert.Equal(84, sheet.SelectionBounds.Height);
     }
 
     private static (SheetViewModel Sheet, Border Border) ShowSheet() {

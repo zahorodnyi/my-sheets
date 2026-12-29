@@ -18,7 +18,6 @@ namespace MySheets.UI.Views;
 public partial class MainWindow : Window, IUnsavedChangesDialogs {
     private bool _isCloseConfirmed;
 
-    internal TextBox FormulaBarControl => FormulaBar;
     internal bool IsSheetBlocked => FileErrorPopup.IsVisible || OwnedWindows.Count > 0;
     private SheetView? SheetView => this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
 
@@ -87,7 +86,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
 
     private async void OnRenameSheet(object? sender, TappedEventArgs e) {
         if (sender is not Control { DataContext: SheetViewModel sheet } || DataContext is not MainWindowViewModel vm
-            || IsSheetBlocked || SheetView?.PrepareForSave() == false) return;
+            || IsSheetBlocked || SheetView?.TryFinishEditing() == false) return;
 
         e.Handled = true;
         var dialog = new RenameSheetDialog(sheet.Name, name => vm.RenameSheet(sheet, name));
@@ -117,7 +116,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
 
     public async void OpenFile(string path) {
         try {
-            if (DataContext is not MainWindowViewModel vm || SheetView?.PrepareForSave() == false) return;
+            if (DataContext is not MainWindowViewModel vm || SheetView?.TryFinishEditing() == false) return;
             if (!File.Exists(path)) throw new FileNotFoundException();
             if (await vm.ConfirmCloseAllAsync()) vm.LoadData(path);
         }
@@ -141,7 +140,7 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
 
     private async Task SaveAsync(bool saveAs) {
         if (IsSheetBlocked || DataContext is not MainWindowViewModel { ActiveSheet: { } sheet } vm ||
-            SheetView?.PrepareForSave() == false) {
+            SheetView?.TryFinishEditing() == false) {
             return;
         }
         try {

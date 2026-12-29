@@ -104,7 +104,7 @@ public class CellViewModel(Cell model, ColumnViewModel column, SheetViewModel sh
 
     public void SetBorder(string thickness) => ChangeStyle(RawBorderThickness, thickness, value => {
         model.BorderThickness = value;
-        sheet.NotifyBordersChanged();
+        sheet.NotifyGridChanged();
     });
 
     private static Thickness ParseBorderThickness(string? text) {

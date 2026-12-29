@@ -8,12 +8,12 @@ public class UnsavedChangesTests {
     public static TheoryData<string, Action<SheetViewModel>> Edits => new() {
         { "expression", sheet => sheet.SelectedCell!.Expression = "=1+2" },
         { "font size", sheet => sheet.SetFontSizeForSelection(20) },
-        { "bold", sheet => sheet.ApplyStyleToSelection(cell => cell.IsBold = true) },
-        { "italic", sheet => sheet.ApplyStyleToSelection(cell => cell.IsItalic = true) },
-        { "text color", sheet => sheet.ApplyStyleToSelection(cell => cell.SetTextColor("#CC0000")) },
-        { "fill color", sheet => sheet.ApplyStyleToSelection(cell => cell.SetBackgroundColor("#D9EAD3")) },
+        { "bold", sheet => sheet.ApplyToSelection(cell => cell.IsBold = true) },
+        { "italic", sheet => sheet.ApplyToSelection(cell => cell.IsItalic = true) },
+        { "text color", sheet => sheet.ApplyToSelection(cell => cell.SetTextColor("#CC0000")) },
+        { "fill color", sheet => sheet.ApplyToSelection(cell => cell.SetBackgroundColor("#D9EAD3")) },
         { "borders", sheet => sheet.ApplyBorderSelection("All") },
-        { "alignment", sheet => sheet.ApplyStyleToSelection(cell => cell.CellAlignment = HorizontalAlignment.Right) },
+        { "alignment", sheet => sheet.ApplyToSelection(cell => cell.CellAlignment = HorizontalAlignment.Right) },
         { "paste", sheet => sheet.PasteData("1\t2") },
         { "add row", sheet => sheet.AddRow() },
         { "remove row", sheet => sheet.RemoveRow() },
@@ -69,7 +69,7 @@ public class UnsavedChangesTests {
         sheet.UpdateSelection(3, 3);
         sheet.CopySelection();
         sheet.SelectedCell!.Expression = string.Empty;
-        sheet.ApplyStyleToSelection(cell => cell.IsBold = false);
+        sheet.ApplyToSelection(cell => cell.IsBold = false);
 
         Assert.False(sheet.HasUnsavedChanges);
     }
