@@ -17,7 +17,7 @@ public class FormulaTests {
     [Fact]
     public void SetCell_ShouldCalculateOrderOfOperations() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=2+3*4"); 
+        sheet.SetCell(0, 0, "=2+3*4");
         var cell = sheet.GetCell(0, 0);
 
         Assert.Equal(14.0, cell.Value);
@@ -44,16 +44,16 @@ public class FormulaTests {
     [Fact]
     public void SetCell_ShouldReturnErrorOnInvalidSyntax() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=2++2"); 
+        sheet.SetCell(0, 0, "=2++2");
         var cell = sheet.GetCell(0, 0);
 
         Assert.Equal(4.0, cell.Value);
     }
-    
+
     [Fact]
     public void SetCell_RegularText_ShouldNotBeEvaluated() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "2+2"); 
+        sheet.SetCell(0, 0, "2+2");
         var cell = sheet.GetCell(0, 0);
 
         Assert.Equal(CellType.Text, cell.Type);
@@ -95,28 +95,28 @@ public class FormulaTests {
 
         Assert.Equal(20.0, cell.Value);
     }
-    
+
     [Fact]
     public void SetCell_ShouldUpdateDependentCells() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "10");    
-        sheet.SetCell(0, 1, "=A1*2"); 
-        
+        sheet.SetCell(0, 0, "10");
+        sheet.SetCell(0, 1, "=A1*2");
+
         sheet.SetCell(0, 0, "5");
-        
+
         var b1 = sheet.GetCell(0, 1);
-        Assert.Equal(10.0, b1.Value); 
+        Assert.Equal(10.0, b1.Value);
     }
 
     [Fact]
     public void SetCell_ShouldUpdateChainedDependencies() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "2");      
-        sheet.SetCell(0, 1, "=A1*2"); 
-        sheet.SetCell(0, 2, "=B1+1");  
-        
+        sheet.SetCell(0, 0, "2");
+        sheet.SetCell(0, 1, "=A1*2");
+        sheet.SetCell(0, 2, "=B1+1");
+
         sheet.SetCell(0, 0, "5");
-        
+
         var c1 = sheet.GetCell(0, 2);
         Assert.Equal(11.0, c1.Value);
     }
@@ -145,10 +145,10 @@ public class FormulaTests {
     [Fact]
     public void SetCell_Sum_MixedReferencesAndLiterals() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "10"); 
-        sheet.SetCell(0, 1, "20"); 
-        sheet.SetCell(0, 2, "=SUM(A1, 5, B1)"); 
-        
+        sheet.SetCell(0, 0, "10");
+        sheet.SetCell(0, 1, "20");
+        sheet.SetCell(0, 2, "=SUM(A1, 5, B1)");
+
         Assert.Equal(35.0, sheet.GetCell(0, 2).Value);
     }
 
@@ -162,7 +162,7 @@ public class FormulaTests {
     [Fact]
     public void SetCell_Average_DecimalResult() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=AVERAGE(2, 3)"); 
+        sheet.SetCell(0, 0, "=AVERAGE(2, 3)");
         Assert.Equal(2.5, sheet.GetCell(0, 0).Value);
     }
 
@@ -204,35 +204,35 @@ public class FormulaTests {
     [Fact]
     public void SetCell_Median_OddCount_Unsorted() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=MEDIAN(5, 1, 9)"); 
+        sheet.SetCell(0, 0, "=MEDIAN(5, 1, 9)");
         Assert.Equal(5.0, sheet.GetCell(0, 0).Value);
     }
 
     [Fact]
     public void SetCell_Median_EvenCount_ShouldAverageMiddleTwo() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=MEDIAN(1, 2, 3, 4)"); 
+        sheet.SetCell(0, 0, "=MEDIAN(1, 2, 3, 4)");
         Assert.Equal(2.5, sheet.GetCell(0, 0).Value);
     }
 
     [Fact]
     public void SetCell_Median_UnsortedComplex() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=MEDIAN(100, 1, 50, 20)"); 
+        sheet.SetCell(0, 0, "=MEDIAN(100, 1, 50, 20)");
         Assert.Equal(35.0, sheet.GetCell(0, 0).Value);
     }
 
     [Fact]
     public void SetCell_NestedFunctions_Simple() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=SUM(MAX(1,5), MIN(2,8))"); 
+        sheet.SetCell(0, 0, "=SUM(MAX(1,5), MIN(2,8))");
         Assert.Equal(7.0, sheet.GetCell(0, 0).Value);
     }
 
     [Fact]
     public void SetCell_NestedFunctions_Deep() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "=AVERAGE(SUM(10,10), MAX(10, 30))"); 
+        sheet.SetCell(0, 0, "=AVERAGE(SUM(10,10), MAX(10, 30))");
         Assert.Equal(25.0, sheet.GetCell(0, 0).Value);
     }
 
@@ -260,15 +260,15 @@ public class FormulaTests {
     [Fact]
     public void SetCell_ComplexDependency_Functions() {
         var sheet = new Worksheet();
-        sheet.SetCell(0, 0, "1"); 
-        sheet.SetCell(0, 1, "2"); 
-        sheet.SetCell(0, 2, "=SUM(A1, B1)"); 
-        sheet.SetCell(0, 3, "=MAX(C1, 10)"); 
+        sheet.SetCell(0, 0, "1");
+        sheet.SetCell(0, 1, "2");
+        sheet.SetCell(0, 2, "=SUM(A1, B1)");
+        sheet.SetCell(0, 3, "=MAX(C1, 10)");
 
         Assert.Equal(3.0, sheet.GetCell(0, 2).Value);
         Assert.Equal(10.0, sheet.GetCell(0, 3).Value);
 
-        sheet.SetCell(0, 0, "20"); 
+        sheet.SetCell(0, 0, "20");
 
         Assert.Equal(22.0, sheet.GetCell(0, 2).Value);
         Assert.Equal(22.0, sheet.GetCell(0, 3).Value);
@@ -331,7 +331,7 @@ public class FormulaTests {
         sheet.SetCell(0, 0, "=AVERAGE(10/0, 5)");
         Assert.Equal("#ERROR!", sheet.GetCell(0, 0).Value);
     }
-    
+
     [Fact]
     public void SetCell_NestedFunction_ErrorPropagation() {
         var sheet = new Worksheet();
@@ -616,7 +616,7 @@ public class FormulaTests {
 
         Assert.Equal(6.0, sheet.GetCell(0, 1).Value);
     }
-    
+
     [Fact]
     public void Addition_NegativeAndPositive() {
         var sheet = new Worksheet();

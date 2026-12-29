@@ -4,14 +4,11 @@ using MySheets.Core.Common;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-public partial class SheetViewModel
-{
+public partial class SheetViewModel {
     /// <summary>Extend the current selection to a cell directly above, below, left or right of it.</summary>
-    public void FillRange(int row, int col)
-    {
+    public void FillRange(int row, int col) {
         var source = Selection;
-        if (SelectedCell == null || !IsInGrid(row, col) || source.FillTarget(row, col) is not { } target)
-        {
+        if (SelectedCell == null || !IsInGrid(row, col) || source.FillTarget(row, col) is not { } target) {
             return;
         }
 
@@ -27,16 +24,13 @@ public partial class SheetViewModel
 
         // Each column (or row for horizontal fills) has its own pattern.
         var series = new LinearSeries?[lastSlice - firstSlice + 1];
-        for (int slice = firstSlice; slice <= lastSlice; slice++)
-        {
+        for (int slice = firstSlice; slice <= lastSlice; slice++) {
             series[slice - firstSlice] = LinearSeries.TryCreate(length, i => SourceCell(slice, first + i));
         }
 
         History.StartGroup();
-        try
-        {
-            ApplyCells(target, cell =>
-            {
+        try {
+            ApplyCells(target, cell => {
                 int slice = vertical ? cell.Col : cell.Row;
                 int offset = (vertical ? cell.Row : cell.Col) - first;
                 // Normalize negative remainders so the previous cell wraps to the end of the pattern.
@@ -48,8 +42,7 @@ public partial class SheetViewModel
                 CellSnapshot.From(original).Apply(cell, expression);
             });
         }
-        finally
-        {
+        finally {
             History.EndGroup();
         }
 
@@ -57,10 +50,8 @@ public partial class SheetViewModel
         UpdateSelection(Math.Max(source.EndRow, target.EndRow), Math.Max(source.EndCol, target.EndCol));
     }
 
-    private readonly record struct LinearSeries(double First, double Step)
-    {
-        public static LinearSeries? TryCreate(int length, Func<int, CellViewModel> cellAt)
-        {
+    private readonly record struct LinearSeries(double First, double Step) {
+        public static LinearSeries? TryCreate(int length, Func<int, CellViewModel> cellAt) {
             if (length < 2 || cellAt(0).LiteralNumber is not { } first ||
                 cellAt(length - 1).LiteralNumber is not { } last) return null;
 
@@ -69,19 +60,16 @@ public partial class SheetViewModel
 
             // Scale rounding tolerance to the endpoints, even for series that cross zero.
             double tolerance = Math.Max(Math.Abs(first), Math.Abs(last)) * 1e-15;
-            for (int i = 1; i < length - 1; i++)
-            {
+            for (int i = 1; i < length - 1; i++) {
                 if (cellAt(i).LiteralNumber is not { } number ||
-                    Math.Abs(number - (first + i * step)) > tolerance)
-                {
+                    Math.Abs(number - (first + i * step)) > tolerance) {
                     return null;
                 }
             }
             return new LinearSeries(first, step);
         }
 
-        public string? ValueAt(int offset)
-        {
+        public string? ValueAt(int offset) {
             double value = First + offset * Step;
             // Suppress cancellation noise when extending a decimal sequence through zero.
             if (Math.Abs(value) < Math.Abs(First) * 1e-15) value = 0;

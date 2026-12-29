@@ -7,7 +7,7 @@ internal readonly record struct Criterion(string Operator, FormulaValue Target) 
         if (value.Text is not { } text) return new("=", value);
 
         int length = text switch {
-            ['<' or '>', '=', ..] or ['<', '>', ..] => 2,
+        ['<' or '>', '=', ..] or ['<', '>', ..] => 2,
             ['<' or '>' or '=', ..] => 1,
             _ => 0
         };

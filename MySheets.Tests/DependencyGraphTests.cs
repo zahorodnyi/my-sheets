@@ -56,7 +56,7 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(2, 2, 3, 3, out _);
-            
+
             var result = graph.TryAddDependency(3, 3, 1, 1, out var cyclePath);
 
             Assert.False(result);
@@ -77,7 +77,7 @@ namespace MySheets.Tests {
         public void TryAddDependency_DirectCycle_ReturnsFalse() {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
-            
+
             var result = graph.TryAddDependency(2, 2, 1, 1, out var cyclePath);
 
             Assert.False(result);
@@ -90,7 +90,7 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(2, 2, 3, 3, out _);
-            
+
             var result = graph.TryAddDependency(3, 3, 1, 1, out _);
 
             Assert.False(result);
@@ -126,17 +126,17 @@ namespace MySheets.Tests {
             }
 
             var result = graph.TryAddDependency(length, 0, 0, 0, out _);
-            
+
             Assert.False(result);
         }
 
         [Fact]
         public void TryAddDependency_DiamondShape_ReturnsTrue() {
             var graph = new DependencyGraph();
-            
+
             Assert.True(graph.TryAddDependency(1, 1, 2, 1, out _));
             Assert.True(graph.TryAddDependency(1, 1, 2, 2, out _));
-            
+
             Assert.True(graph.TryAddDependency(2, 1, 3, 1, out _));
             Assert.True(graph.TryAddDependency(2, 2, 3, 1, out _));
 
@@ -149,7 +149,7 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 3, 3, out _);
             graph.TryAddDependency(2, 2, 3, 3, out _);
-            
+
             var result = graph.TryAddDependency(3, 3, 4, 4, out _);
             Assert.True(result);
         }
@@ -159,7 +159,7 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(1, 1, 3, 3, out _);
-            
+
             Assert.Single(graph.GetDependents(2, 2));
             Assert.Single(graph.GetDependents(3, 3));
         }
@@ -172,7 +172,7 @@ namespace MySheets.Tests {
 
             graph.TryAddDependency(10, 10, 11, 11, out _);
             graph.TryAddDependency(11, 11, 12, 12, out _);
-            
+
             var result = graph.TryAddDependency(12, 12, 10, 10, out _);
             Assert.False(result);
 
@@ -187,7 +187,7 @@ namespace MySheets.Tests {
                     Assert.True(graph.TryAddDependency(i, 0, j, 0, out _));
                 }
             }
-            
+
             Assert.Equal(5, graph.GetDependents(5, 0).Count());
         }
 
@@ -205,10 +205,10 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(2, 2, 3, 3, out _);
-            
+
             Assert.False(graph.TryAddDependency(3, 3, 1, 1, out _));
 
-            graph.ClearDependencies(2, 2); 
+            graph.ClearDependencies(2, 2);
 
             Assert.True(graph.TryAddDependency(3, 3, 1, 1, out _));
         }
@@ -255,24 +255,24 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.ClearDependencies(1, 1);
-            
+
             graph.TryAddDependency(1, 1, 3, 3, out _);
             var depsOf2 = graph.GetDependents(2, 2);
             var depsOf3 = graph.GetDependents(3, 3);
-            
+
             Assert.Empty(depsOf2);
             Assert.Single(depsOf3);
         }
 
         [Fact]
         public void TryAddDependency_MultipleCycles_DetectsFirst() {
-             var graph = new DependencyGraph();
-             graph.TryAddDependency(1, 1, 2, 2, out _);
-             graph.TryAddDependency(2, 2, 1, 1, out var path1);
-             Assert.False(path1.Count == 0);
+            var graph = new DependencyGraph();
+            graph.TryAddDependency(1, 1, 2, 2, out _);
+            graph.TryAddDependency(2, 2, 1, 1, out var path1);
+            Assert.False(path1.Count == 0);
 
-             graph.TryAddDependency(3, 3, 3, 3, out var path2);
-             Assert.False(path2.Count == 0);
+            graph.TryAddDependency(3, 3, 3, 3, out var path2);
+            Assert.False(path2.Count == 0);
         }
 
         [Fact]
@@ -280,9 +280,9 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(3, 3, 4, 4, out _);
-            
+
             graph.ClearDependencies(1, 1);
-            
+
             Assert.Single(graph.GetDependents(4, 4));
             Assert.Empty(graph.GetDependents(2, 2));
         }
@@ -300,9 +300,9 @@ namespace MySheets.Tests {
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(2, 2, 3, 3, out _);
             graph.TryAddDependency(3, 3, 4, 4, out _);
-            
+
             graph.TryAddDependency(4, 4, 2, 2, out var path);
-            
+
             Assert.NotEmpty(path);
         }
 
@@ -311,7 +311,7 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.TryAddDependency(2, 2, 3, 3, out _);
-            
+
             bool result = graph.TryAddDependency(3, 3, 1, 1, out _);
             Assert.False(result);
         }
@@ -319,7 +319,7 @@ namespace MySheets.Tests {
         [Fact]
         public void TryAddDependency_ManyToOne_NoCycle() {
             var graph = new DependencyGraph();
-            for(int i=0; i<100; i++) {
+            for (int i = 0; i < 100; i++) {
                 Assert.True(graph.TryAddDependency(i, 0, 1000, 0, out _));
             }
             Assert.Equal(100, graph.GetDependents(1000, 0).Count());
@@ -328,10 +328,10 @@ namespace MySheets.Tests {
         [Fact]
         public void TryAddDependency_OneToMany_NoCycle() {
             var graph = new DependencyGraph();
-            for(int i=0; i<100; i++) {
+            for (int i = 0; i < 100; i++) {
                 Assert.True(graph.TryAddDependency(1000, 0, i, 0, out _));
             }
-            for(int i=0; i<100; i++) {
+            for (int i = 0; i < 100; i++) {
                 Assert.Single(graph.GetDependents(i, 0));
             }
         }
@@ -341,7 +341,7 @@ namespace MySheets.Tests {
             var graph = new DependencyGraph();
             graph.TryAddDependency(1, 1, 2, 2, out _);
             graph.ClearDependencies(1, 1);
-            
+
             bool result = graph.TryAddDependency(1, 1, 2, 2, out _);
             Assert.True(result);
             Assert.Single(graph.GetDependents(2, 2));

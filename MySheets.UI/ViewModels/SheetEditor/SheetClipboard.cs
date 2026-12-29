@@ -5,8 +5,7 @@ using MySheets.Core.Common;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-internal sealed class InternalClipboardData
-{
+internal sealed class InternalClipboardData {
     public string TsvContent { get; set; } = string.Empty;
     public required CellSnapshot[,] Cells { get; init; }
     public int SourceRow { get; init; }
@@ -14,8 +13,7 @@ internal sealed class InternalClipboardData
     public bool IsCut { get; set; }
 }
 
-internal sealed record CellSnapshot
-{
+internal sealed record CellSnapshot {
     public string Expression { get; init; } = string.Empty;
     public string NumberFormat { get; init; } = SheetStyleDefaults.NumberFormat;
     public string BackgroundColor { get; init; } = SheetStyleDefaults.BackgroundColor;
@@ -26,8 +24,7 @@ internal sealed record CellSnapshot
     public string BorderThickness { get; init; } = SheetStyleDefaults.BorderThickness;
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
 
-    public static CellSnapshot From(CellViewModel cell) => new()
-    {
+    public static CellSnapshot From(CellViewModel cell) => new() {
         Expression = cell.Expression,
         NumberFormat = cell.NumberFormat,
         BackgroundColor = cell.BackgroundColor,
@@ -39,8 +36,7 @@ internal sealed record CellSnapshot
         Alignment = cell.CellAlignment
     };
 
-    public void Apply(CellViewModel cell, string expression)
-    {
+    public void Apply(CellViewModel cell, string expression) {
         cell.Expression = expression;
         cell.SetNumberFormat(NumberFormat);
         cell.SetBackgroundColor(BackgroundColor);
@@ -53,30 +49,25 @@ internal sealed record CellSnapshot
     }
 }
 
-internal static class SheetClipboard
-{
+internal static class SheetClipboard {
     // All sheets on the same UI thread share one clipboard.
     [ThreadStatic]
     private static InternalClipboardData? _internalClipboard;
 
-    public static string Copy(SheetViewModel sheet, SelectionRange range, bool cut = false)
-    {
+    public static string Copy(SheetViewModel sheet, SelectionRange range, bool cut = false) {
         var (r1, r2, c1, c2) = range;
         var sb = new StringBuilder();
         var cells = new CellSnapshot[r2 - r1 + 1, c2 - c1 + 1];
-        for (int r = r1; r <= r2; r++)
-        {
+        for (int r = r1; r <= r2; r++) {
             if (r > r1) sb.Append("\r\n");
-            for (int c = c1; c <= c2; c++)
-            {
+            for (int c = c1; c <= c2; c++) {
                 var cell = sheet.Rows[r].Cells[c];
                 cells[r - r1, c - c1] = CellSnapshot.From(cell);
                 if (c > c1) sb.Append('\t');
                 sb.Append(cell.Expression.Replace("\t", " ").ReplaceLineEndings(" "));
             }
         }
-        _internalClipboard = new InternalClipboardData
-        {
+        _internalClipboard = new InternalClipboardData {
             SourceRow = r1,
             SourceCol = c1,
             IsCut = cut,
@@ -86,16 +77,13 @@ internal static class SheetClipboard
         return _internalClipboard.TsvContent;
     }
 
-    public static void Paste(SheetViewModel sheet, string text, int startRow, int startCol)
-    {
-        if (_internalClipboard is { } data && data.TsvContent.ReplaceLineEndings() == text.ReplaceLineEndings())
-        {
+    public static void Paste(SheetViewModel sheet, string text, int startRow, int startCol) {
+        if (_internalClipboard is { } data && data.TsvContent.ReplaceLineEndings() == text.ReplaceLineEndings()) {
             int endRow = Math.Min(sheet.Rows.Count, startRow + data.Cells.GetLength(0)) - 1;
             int endCol = Math.Min(sheet.ColumnHeaders.Count, startCol + data.Cells.GetLength(1)) - 1;
             int rowDelta = startRow - data.SourceRow;
             int colDelta = startCol - data.SourceCol;
-            sheet.ApplyCells(new SelectionRange(startRow, endRow, startCol, endCol), cell =>
-            {
+            sheet.ApplyCells(new SelectionRange(startRow, endRow, startCol, endCol), cell => {
                 var item = data.Cells[cell.Row - startRow, cell.Col - startCol];
                 item.Apply(cell, data.IsCut ? item.Expression :
                     CellReferenceUtility.ShiftFormulaReferences(item.Expression, rowDelta, colDelta));
@@ -103,36 +91,29 @@ internal static class SheetClipboard
             data.IsCut = false;
             sheet.UpdateSelection(endRow, endCol);
         }
-        else
-        {
+        else {
             PasteText(sheet, text, startRow, startCol);
         }
     }
 
-    private static void PasteText(SheetViewModel sheet, string text, int startRow, int startCol)
-    {
+    private static void PasteText(SheetViewModel sheet, string text, int startRow, int startCol) {
         var lines = text.ReplaceLineEndings("\n").TrimEnd('\n');
-        if (lines.Length == 0)
-        {
+        if (lines.Length == 0) {
             return;
         }
 
         int endRow = startRow;
         int endCol = startCol;
-        foreach (string line in lines.Split('\n'))
-        {
+        foreach (string line in lines.Split('\n')) {
             int col = startCol;
-            foreach (string value in line.Split('\t'))
-            {
+            foreach (string value in line.Split('\t')) {
                 sheet.Rows[endRow].Cells[col].Expression = value.Trim();
                 endCol = Math.Max(endCol, col);
-                if (++col == sheet.ColumnHeaders.Count)
-                {
+                if (++col == sheet.ColumnHeaders.Count) {
                     break;
                 }
             }
-            if (++endRow == sheet.Rows.Count)
-            {
+            if (++endRow == sheet.Rows.Count) {
                 break;
             }
         }
