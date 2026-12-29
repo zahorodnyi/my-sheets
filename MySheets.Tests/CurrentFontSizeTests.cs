@@ -1,36 +1,24 @@
 using System.Globalization;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Threading;
-using Avalonia.VisualTree;
-using MySheets.UI.ViewModels;
-using MySheets.UI.ViewModels.SheetEditor;
-using MySheets.UI.Views;
 
 namespace MySheets.Tests;
 
-public sealed class CurrentFontSizeTests : IDisposable {
-    private readonly MainWindowViewModel _main = new();
-    private readonly MainWindow _window;
+public sealed class CurrentFontSizeTests : MainWindowTestBase {
     private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
 
     public CurrentFontSizeTests() {
-        _window = new MainWindow { DataContext = _main };
-        _window.Show();
         Sheet.StartSelection(0, 0);
         Settle();
     }
 
-    public void Dispose() {
-        _window.DataContext = null;
-        _window.Close();
+    public override void Dispose() {
+        base.Dispose();
         CultureInfo.CurrentCulture = _culture;
     }
 
-    private SheetViewModel Sheet => _main.ActiveSheet!;
-    private TextBox Toolbar => _window.FindControl<TextBox>("FontSizeEditor")!;
+    private TextBox Toolbar => Window.FindControl<TextBox>("FontSizeEditor")!;
 
     [AvaloniaFact]
     public void ToolbarFollowsPastingOverTheSelectedCell() {
@@ -52,12 +40,12 @@ public sealed class CurrentFontSizeTests : IDisposable {
         first.StartSelection(0, 1);
         AssertToolbar("20");
 
-        _main.AddNewSheet();
+        ViewModel.AddNewSheet();
         AssertToolbar("12");
         first.Rows[0].Cells[1].FontSize = 24;
         AssertToolbar("12");
 
-        _main.ActiveSheet = first;
+        ViewModel.ActiveSheet = first;
         AssertToolbar("24");
         first.Rows[0].Cells[1].FontSize = 18;
         AssertToolbar("18");
@@ -84,7 +72,7 @@ public sealed class CurrentFontSizeTests : IDisposable {
         Assert.Equal(expected, Sheet.SelectedCell!.FontSize);
         AssertToolbar(expected == 72 ? "72" : text);
 
-        _window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
+        Press(PhysicalKey.ArrowDown);
         Assert.Equal("A2", Sheet.CurrentAddress);
     }
 
@@ -99,30 +87,27 @@ public sealed class CurrentFontSizeTests : IDisposable {
         Assert.Equal(12, Sheet.SelectedCell!.FontSize);
         Assert.False(Sheet.History.CanUndo);
         AssertToolbar("12");
-        Assert.True(_window.GetVisualDescendants().OfType<SheetView>().Single().IsFocused);
+        Assert.True(View.IsFocused);
     }
 
     [AvaloniaFact]
     public void ButtonsStopAtTheLimits() {
-        _main.CurrentFontSize = 71.5;
-        _main.IncreaseFontSizeCommand.Execute(null);
-        Assert.Equal(72, _main.CurrentFontSize);
-        _main.CurrentFontSize = 6.5;
-        _main.DecreaseFontSizeCommand.Execute(null);
-        Assert.Equal(6, _main.CurrentFontSize);
+        ViewModel.CurrentFontSize = 71.5;
+        ViewModel.IncreaseFontSizeCommand.Execute(null);
+        Assert.Equal(72, ViewModel.CurrentFontSize);
+        ViewModel.CurrentFontSize = 6.5;
+        ViewModel.DecreaseFontSizeCommand.Execute(null);
+        Assert.Equal(6, ViewModel.CurrentFontSize);
     }
 
     private void TypeSize(string text) {
         Toolbar.Focus();
         Toolbar.Text = text;
-        _window.KeyPressQwerty(PhysicalKey.Enter, RawInputModifiers.None);
-        Settle();
+        Press(PhysicalKey.Enter);
     }
 
     private void AssertToolbar(string expected) {
         Settle();
         Assert.Equal(expected, Toolbar.Text);
     }
-
-    private static void Settle() => Dispatcher.UIThread.RunJobs();
 }

@@ -1,38 +1,23 @@
 using System.IO.Compression;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Interactivity;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ClosedXML.Excel;
-using MySheets.UI.ViewModels;
-using MySheets.UI.Views;
 
 namespace MySheets.Tests;
 
-public sealed class FileErrorPopupTests : IDisposable {
+public sealed class FileErrorPopupTests : MainWindowTestBase {
     private readonly TempDirectory _temp = new();
-    private readonly MainWindowViewModel _viewModel = new();
-    private readonly MainWindow _window;
 
-    public FileErrorPopupTests() {
-        _window = new MainWindow { DataContext = _viewModel, Width = 1000, Height = 600 };
-        _window.Show();
-        Settle();
-    }
+    private Grid Popup => Window.FindControl<Grid>("FileErrorPopup")!;
+    private string Title => Window.FindControl<TextBlock>("FileErrorTitle")!.Text!;
+    private string Message => Window.FindControl<TextBlock>("FileErrorMessage")!.Text!;
+    private Button OkButton => Window.FindControl<Button>("FileErrorOkButton")!;
 
-    private Grid Popup => _window.FindControl<Grid>("FileErrorPopup")!;
-    private string Title => _window.FindControl<TextBlock>("FileErrorTitle")!.Text!;
-    private string Message => _window.FindControl<TextBlock>("FileErrorMessage")!.Text!;
-    private Button OkButton => _window.FindControl<Button>("FileErrorOkButton")!;
-    private SheetView View => _window.GetVisualDescendants().OfType<SheetView>().Single();
-
-    public void Dispose() {
-        _window.DataContext = null;
-        _window.Close();
+    public override void Dispose() {
+        base.Dispose();
         _temp.Dispose();
     }
 
@@ -44,26 +29,26 @@ public sealed class FileErrorPopupTests : IDisposable {
     [InlineData("sparse.json", """[{"Row":1048575,"Col":16383,"Expression":"x"}]""", "too large")]
     [InlineData("missing.json", null, "can't be found")]
     public void FailedOpenExplainsTheProblemAndKeepsTheCurrentSheet(string name, string? content, string expected) {
-        var original = _viewModel.ActiveSheet;
+        var original = ViewModel.ActiveSheet;
         Open(name, content);
 
         AssertErrorShown("open", expected);
-        Assert.Same(original, _viewModel.ActiveSheet);
-        Assert.Single(_viewModel.Sheets);
+        Assert.Same(original, ViewModel.ActiveSheet);
+        Assert.Single(ViewModel.Sheets);
     }
 
     [AvaloniaFact]
     public void SuccessfulOpenShowsNoError() {
         Open("good.json", """[{"Row":0,"Col":0,"Expression":"x"}]""");
         Assert.False(Popup.IsVisible);
-        Assert.Equal("good", _viewModel.ActiveSheet!.Name);
+        Assert.Equal("good", Sheet.Name);
     }
 
     [AvaloniaFact]
     public void FailedSaveFromTheMenuShowsTheErrorAndCanBeRetried() {
         string folder = _temp.PathTo("removed");
         string path = Path.Combine(folder, "book.json");
-        _viewModel.WorkbookFilePath = path;
+        ViewModel.WorkbookFilePath = path;
 
         ClickSave();
         AssertErrorShown("save", "can't be found");
@@ -80,7 +65,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     public void SavingOverADamagedWorkbookShowsTheErrorAndLeavesItAlone() {
         string path = _temp.PathTo("broken.xlsx");
         File.WriteAllText(path, "not a workbook");
-        _viewModel.WorkbookFilePath = path;
+        ViewModel.WorkbookFilePath = path;
 
         ClickSave();
         AssertErrorShown("save", "different name or location");
@@ -91,14 +76,14 @@ public sealed class FileErrorPopupTests : IDisposable {
     public void CorruptWorkbookPartsShowFriendlyMessages() {
         string path = _temp.PathTo("corrupt.xlsx");
         WriteCorruptWorkbook(path);
-        Assert.Throws<InvalidDataException>(() => _viewModel.LoadWorkbook(path));
+        Assert.Throws<InvalidDataException>(() => ViewModel.LoadWorkbook(path));
 
         Open("corrupt.xlsx", null);
         AssertErrorShown("open", "The file is damaged or isn't a supported spreadsheet.");
         Press(PhysicalKey.Enter);
         AssertDismissed();
 
-        _viewModel.WorkbookFilePath = path;
+        ViewModel.WorkbookFilePath = path;
         ClickSave();
         AssertErrorShown("save", "The spreadsheet couldn't be written. Try a different name or location.");
     }
@@ -118,20 +103,20 @@ public sealed class FileErrorPopupTests : IDisposable {
     [AvaloniaFact]
     public void PopupBlocksTheWindowUntilOkIsClicked() {
         Open("broken.json", "{");
-        var selected = _viewModel.ActiveSheet!.SelectedCell;
-        Click(View.TranslatePoint(new Point(100, 60), _window)!.Value);
-        Assert.Same(selected, _viewModel.ActiveSheet.SelectedCell);
+        var selected = Sheet.SelectedCell;
+        Click(View.TranslatePoint(new Point(100, 60), Window)!.Value);
+        Assert.Same(selected, Sheet.SelectedCell);
         Assert.True(Popup.IsVisible);
 
-        Click(OkButton.TranslatePoint(new Point(5, 5), _window)!.Value);
+        Click(OkButton);
         AssertDismissed();
-        Click(View.TranslatePoint(new Point(100, 60), _window)!.Value);
-        Assert.NotSame(selected, _viewModel.ActiveSheet.SelectedCell);
+        Click(View.TranslatePoint(new Point(100, 60), Window)!.Value);
+        Assert.NotSame(selected, Sheet.SelectedCell);
     }
 
     [AvaloniaFact]
     public void DismissWorksWhenEverySheetIsClosed() {
-        Assert.True(_viewModel.CloseSheetAsync(_viewModel.ActiveSheet!).IsCompletedSuccessfully);
+        Assert.True(ViewModel.CloseSheetAsync(Sheet).IsCompletedSuccessfully);
         Settle();
         Open("broken.json", "{");
         Assert.True(OkButton.IsFocused);
@@ -141,19 +126,17 @@ public sealed class FileErrorPopupTests : IDisposable {
 
     [AvaloniaFact]
     public void HiddenPopupLeavesEnterAndEscapeToTheEditor() {
-        var sheet = _viewModel.ActiveSheet!;
-        sheet.StartSelection(0, 0);
+        Sheet.StartSelection(0, 0);
         View.Focus();
-        _window.KeyTextInput("5");
-        Settle();
+        Type("5");
         Press(PhysicalKey.Enter);
-        Assert.Equal("5", sheet.Rows[0].Cells[0].Expression);
-        Assert.Same(sheet.Rows[1].Cells[0], sheet.SelectedCell);
+        Assert.Equal("5", Sheet.Rows[0].Cells[0].Expression);
+        Assert.Same(Sheet.Rows[1].Cells[0], Sheet.SelectedCell);
     }
 
     private void AssertErrorShown(string action, string expected) {
         Assert.True(Popup.IsEffectivelyVisible);
-        Assert.Equal(_window.ClientSize, Popup.Bounds.Size);
+        Assert.Equal(Window.ClientSize, Popup.Bounds.Size);
         Assert.Contains(action, Title);
         Assert.Contains(expected, Message);
         Assert.True(OkButton.IsFocused);
@@ -169,7 +152,7 @@ public sealed class FileErrorPopupTests : IDisposable {
         if (content != null) {
             File.WriteAllText(path, content);
         }
-        _window.OpenFile(path);
+        Window.OpenFile(path);
         Settle();
     }
 
@@ -185,7 +168,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     }
 
     private void ClickSave() {
-        var button = _window.GetVisualDescendants().OfType<Button>().Single(item => Equals(item.Content, "File"));
+        var button = Window.GetVisualDescendants().OfType<Button>().Single(item => Equals(item.Content, "File"));
         button.Focus();
         button.Flyout!.ShowAt(button);
         Settle();
@@ -194,17 +177,4 @@ public sealed class FileErrorPopupTests : IDisposable {
         Assert.False(button.Flyout.IsOpen);
     }
 
-    private void Click(Point point) {
-        _window.MouseDown(point, MouseButton.Left);
-        _window.MouseUp(point, MouseButton.Left);
-        Settle();
-    }
-
-    private void Press(PhysicalKey key) {
-        _window.KeyPressQwerty(key, RawInputModifiers.None);
-        _window.KeyReleaseQwerty(key, RawInputModifiers.None);
-        Settle();
-    }
-
-    private static void Settle() => Dispatcher.UIThread.RunJobs();
 }
