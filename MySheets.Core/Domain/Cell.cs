@@ -13,7 +13,6 @@ public enum CellType {
 }
 
 public class Cell {
-    // A leading apostrophe marks the rest of the expression as literal text, as in Excel.
     private const char TextPrefix = '\'';
 
     public int Row { get; }
@@ -28,12 +27,10 @@ public class Cell {
             DetermineType();
         }
     }
+
     // Keep typed errors distinct from formula text such as ="#ERROR!".
     private object? _value;
-    public object? Value {
-        get => _value is FormulaValue formula ? formula.Result : _value;
-        set => _value = value;
-    }
+    public object? Value => _value is FormulaValue formula ? formula.Result : _value;
 
     internal FormulaValue CalculationValue {
         get {
@@ -76,18 +73,18 @@ public class Cell {
         DetermineType();
     }
 
-    /// <summary>Returns the expression that stores <paramref name="text"/> as literal text.</summary>
     public static string ToTextExpression(string text) =>
         text.StartsWith(TextPrefix) || InferType(text, out _) != CellType.Text ? TextPrefix + text : text;
 
     private void DetermineType() {
         Type = InferType(Expression, out var value);
         // A formula keeps its previous value until the worksheet evaluates it.
-        if (Type != CellType.Formula) Value = value;
+        if (Type != CellType.Formula) _value = value;
     }
 
     private static CellType InferType(string expression, out object value) {
         value = expression;
+        if (expression.Length == 0) return CellType.Text;
         if (expression.StartsWith('=')) return CellType.Formula;
         if (expression.StartsWith(TextPrefix)) {
             value = expression[1..];

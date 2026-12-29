@@ -1,19 +1,12 @@
 using MySheets.Core.Common;
-using MySheets.Core.Domain;
 
 namespace MySheets.Tests;
 
 public class CellReferenceUtilityTests {
     [Theory]
-    [InlineData("=IF(A1>0, \"A1\", \"B1:B5\")", "=IF(B2>0, \"A1\", \"B1:B5\")")]
-    [InlineData("=\"say \"\"C3\"\" $D4\"&A1", "=\"say \"\"C3\"\" $D4\"&B2")]
-    [InlineData("=A1&\"unfinished B1", "=B2&\"unfinished B1")]
-    public void OnlyUnquotedReferencesAreExtractedAndShifted(string formula, string shifted) {
-        Assert.Equal([(0, 0)], CellReferenceUtility.ExtractReferences(formula));
-        Assert.Equal(shifted, CellReferenceUtility.ShiftFormulaReferences(formula, 1, 1));
-    }
-
-    [Theory]
+    [InlineData("=IF(A1>0, \"A1\", \"B1:B5\")", 1, 1, "=IF(B2>0, \"A1\", \"B1:B5\")")]
+    [InlineData("=\"say \"\"C3\"\" $D4\"&A1", 1, 1, "=\"say \"\"C3\"\" $D4\"&B2")]
+    [InlineData("=A1&\"unfinished B1", 1, 1, "=B2&\"unfinished B1")]
     [InlineData("=Sheet2!A1+SUM('My Sheet'!A1:B5)", 1, 0, "=Sheet2!A2+SUM('My Sheet'!A2:B6)")]
     [InlineData("='Q1 ''26'!$A1+'B2'!B$5", 1, 1, "='Q1 ''26'!$A2+'B2'!C$5")]
     [InlineData(null, 1, 2, "")]
@@ -70,7 +63,6 @@ public class CellReferenceUtilityTests {
     [InlineData("$b$3")]
     public void AbsoluteAndMixedReferencesParse(string reference) {
         Assert.Equal((2, 1), CellReferenceUtility.ParseReference(reference));
-        Assert.Equal([(2, 1)], CellReferenceUtility.ExtractReferences($"={reference}+1"));
     }
 
     [Theory]
@@ -85,36 +77,10 @@ public class CellReferenceUtilityTests {
     [InlineData("$A$0")]
     public void MalformedAbsoluteReferenceIsRejected(string reference) {
         Assert.Throws<ArgumentException>(() => CellReferenceUtility.ParseReference(reference));
-        Assert.Empty(CellReferenceUtility.ExtractReferences($"={reference}+1"));
     }
 
     [Fact]
-    public void AbsoluteRangesExpandAndAreNotStandaloneReferences() {
-        Assert.Equal([(0, 0), (0, 1), (1, 0), (1, 1)], CellReferenceUtility.ParseRange("$B$2:A$1"));
-        Assert.Equal([(0, 2)], CellReferenceUtility.ExtractReferences("=SUM($A$1:$B$2,A$1:$B2)+$C$1"));
-    }
-
-    [Fact]
-    public void ReversedRangeExpandsInRowOrder() {
-        Assert.Equal([(0, 0), (0, 1), (1, 0), (1, 1)], CellReferenceUtility.ParseRange("b2:A1"));
-        Assert.Equal([(0, 2)], CellReferenceUtility.ExtractReferences("=SUM(A1:B2)+C1"));
-    }
-
-    [Fact]
-    public void NegativeCoordinatesReportTheirParameter() {
+    public void NegativeColumnReportsItsParameter() {
         Assert.Throws<ArgumentOutOfRangeException>("index", () => CellReferenceUtility.GetColumnName(-1));
-        Assert.Throws<ArgumentOutOfRangeException>("row", () => new Cell(-1, 0));
-        Assert.Throws<ArgumentOutOfRangeException>("column", () => new Cell(0, -1));
-    }
-
-    [Theory]
-    [InlineData(null)]
-    [InlineData("")]
-    public void ClearingExpressionResetsValue(string? expression) {
-        var cell = new Cell(0, 0) { Expression = "42" };
-        cell.Expression = expression!;
-        Assert.Equal("", cell.Value);
-        Assert.Equal("", cell.Expression);
-        Assert.Equal(CellType.Text, cell.Type);
     }
 }

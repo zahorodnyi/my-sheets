@@ -4,7 +4,6 @@ namespace MySheets.Core.Domain;
 
 public class Worksheet {
     private readonly Dictionary<(int Row, int Col), Cell> _cells = new();
-    // Only formulas whose edges were rejected need to be retried after edits.
     private readonly HashSet<Cell> _blocked = new();
 
     public string Name { get; internal set; } = "Sheet1";
@@ -21,12 +20,11 @@ public class Worksheet {
 
     public Cell GetCell(int row, int col) {
         var key = (row, col);
-        if (_cells.TryGetValue(key, out var cell)) {
-            return cell;
+        if (!_cells.TryGetValue(key, out var cell)) {
+            cell = new Cell(row, col);
+            _cells.Add(key, cell);
         }
-        var newCell = new Cell(row, col);
-        _cells[key] = newCell;
-        return newCell;
+        return cell;
     }
 
     public void RemoveRow(int row) => RemoveCells(key => key.Row == row);
