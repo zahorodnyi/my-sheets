@@ -180,14 +180,15 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
     }
 
     private void OnFontSizeKeyDown(object? sender, KeyEventArgs e) {
-        if (e.Key != Key.Enter || ViewModel is not { } vm ||
-            !double.TryParse(FontSizeEditor.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double size)) return;
-
-        vm.CurrentFontSize = size;
+        if (e.Key != Key.Enter) return;
+        if (ViewModel is { } vm &&
+            double.TryParse(FontSizeEditor.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double size)) {
+            vm.CurrentFontSize = size;
+        }
         e.Handled = true;
         SheetView?.Focus();
     }
 
     private void OnFontSizeLostFocus(object? sender, RoutedEventArgs e) =>
-        FontSizeEditor.Text = ViewModel?.CurrentFontSize.ToString(CultureInfo.InvariantCulture);
+        FontSizeEditor.Text = ViewModel?.CurrentFontSize.ToString(CultureInfo.CurrentCulture);
 }
