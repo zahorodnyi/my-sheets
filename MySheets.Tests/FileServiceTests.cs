@@ -160,7 +160,9 @@ public sealed class FileServiceTests : IDisposable {
         var path = _temp.PathTo("book.xlsx");
         CreateWorkbook(path, workbook => {
             var data = workbook.AddWorksheet("Data");
-            data.Column(30).Width = 20;
+            data.Column(30).Style.Fill.BackgroundColor = XLColor.Yellow;
+            data.Row(5).Style.Font.Bold = true;
+            data.Cell("AD5").Value = "";
             data.Cell("AD50").Value = 7;
             data.Cell("AD50").AddToNamed("Budget");
             data.Cell("AD1").CreateComment().AddText("removed");
