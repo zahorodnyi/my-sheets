@@ -102,7 +102,6 @@ public partial class SheetView : UserControl {
         if (_sheet != null) {
             _sheet.PropertyChanged -= OnSheetPropertyChanged;
             _sheet.GridChanged -= BorderLayer.InvalidateVisual;
-            _sheet.HideRefSelection();
         }
         _sheet = sheet;
         if (sheet != null) {
@@ -122,6 +121,7 @@ public partial class SheetView : UserControl {
         _selectedCell = _sheet?.SelectedCell;
         if (_selectedCell != null) _selectedCell.PropertyChanged += OnCellPropertyChanged;
 
+        _sheet?.HideRefSelection();
         FloatingEditor.IsVisible = false;
         ValidationPopup.IsVisible = false;
         CancelFill();
