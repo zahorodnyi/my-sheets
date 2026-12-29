@@ -104,27 +104,23 @@ public class RowHeightTests {
     [InlineData(".json")]
     [InlineData(".xlsx")]
     public void OnlyHeightsTheUserChangedStayManualAfterReopening(string extension) {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + extension);
-        try {
-            var window = new MainWindowViewModel();
-            var sheet = window.ActiveSheet!;
-            SetFontSize(sheet, 0, 0, 30);
-            SetFontSize(sheet, 2, 0, 18);
-            sheet.Rows[1].Height = 60;
-            sheet.Rows[1].IsHeightManual = true;
-            window.SaveWorkbook(path);
-            window.LoadWorkbook(path);
+        using var temp = new TempDirectory();
+        var path = temp.PathTo("book" + extension);
+        var window = new MainWindowViewModel();
+        var sheet = window.ActiveSheet!;
+        SetFontSize(sheet, 0, 0, 30);
+        SetFontSize(sheet, 2, 0, 18);
+        sheet.Rows[1].Height = 60;
+        sheet.Rows[1].IsHeightManual = true;
+        window.SaveWorkbook(path);
+        window.LoadWorkbook(path);
 
-            sheet = window.ActiveSheet!;
-            Assert.Same(sheet.Rows[1], Assert.Single(sheet.Rows, row => row.IsHeightManual));
-            Assert.Equal(60, sheet.Rows[1].Height, 2);
-            Assert.Equal(HeightFor(30), sheet.Rows[0].Height, 2);
-            SetFontSize(sheet, 0, 0, 12);
-            Assert.Equal(DefaultHeight, sheet.Rows[0].Height);
-        }
-        finally {
-            File.Delete(path);
-        }
+        sheet = window.ActiveSheet!;
+        Assert.Same(sheet.Rows[1], Assert.Single(sheet.Rows, row => row.IsHeightManual));
+        Assert.Equal(60, sheet.Rows[1].Height, 2);
+        Assert.Equal(HeightFor(30), sheet.Rows[0].Height, 2);
+        SetFontSize(sheet, 0, 0, 12);
+        Assert.Equal(DefaultHeight, sheet.Rows[0].Height);
     }
 
     private static double HeightFor(double fontSize) => fontSize * 1.4;

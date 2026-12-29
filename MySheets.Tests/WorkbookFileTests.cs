@@ -4,10 +4,10 @@ using MySheets.Core.IO;
 namespace MySheets.Tests;
 
 public sealed class WorkbookFileTests : IDisposable {
-    private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
+    private readonly TempDirectory _temp = new();
     private readonly FileService _files = new();
 
-    public void Dispose() => Directory.Delete(_directory, true);
+    public void Dispose() => _temp.Dispose();
 
     [Theory]
     [InlineData("""{"Sheets":null}""")]
@@ -28,14 +28,14 @@ public sealed class WorkbookFileTests : IDisposable {
     [InlineData("{}")]
     [InlineData("""{"unrelated":1}""")]
     public void InvalidWorkbookJsonIsRejected(string json) {
-        var path = Path.Combine(_directory, "bad.json");
+        var path = _temp.PathTo("bad.json");
         File.WriteAllText(path, json);
         Assert.Throws<InvalidDataException>(() => _files.LoadWorkbook(path));
     }
 
     [Fact]
     public void XlsxQuotesManuallyEnteredSheetNamesWithoutChangingTextOrQuotedReferences() {
-        var path = Path.Combine(_directory, "book.xlsx");
+        var path = _temp.PathTo("book.xlsx");
         var formula = new Cell(0, 0) { Expression = "=Q1!A1&'Q1'!B2&\"Q1!C3\"" };
         _files.SaveWorkbook(path, [
             new("Total", [formula], new(), new()),
@@ -48,7 +48,7 @@ public sealed class WorkbookFileTests : IDisposable {
     [InlineData(".json")]
     [InlineData(".xlsx")]
     public void RoundTripIncludesNamesOrderFormulasStylesAndDimensions(string extension) {
-        var path = Path.Combine(_directory, "book" + extension);
+        var path = _temp.PathTo("book" + extension);
         var cell = new Cell(1, 2) { Expression = "42", IsBold = true };
         var formula = new Cell(0, 0) { Expression = "='My Budget'!C2" };
         _files.SaveWorkbook(path, [
@@ -79,7 +79,7 @@ public sealed class WorkbookFileTests : IDisposable {
     [InlineData("""{"ColumnWidths":{}}""")]
     [InlineData("""{"SheetName":"Budget"}""")]
     public void EmptyLegacySheetsDefaultOmittedCollections(string content) {
-        var path = Path.Combine(_directory, "empty.json");
+        var path = _temp.PathTo("empty.json");
         File.WriteAllText(path, content);
         var sheet = Assert.Single(_files.LoadWorkbook(path).Sheets);
         Assert.Empty(sheet.Cells);
@@ -91,7 +91,7 @@ public sealed class WorkbookFileTests : IDisposable {
     [InlineData("""[{"Row":0,"Col":0,"Expression":"x"}]""")]
     [InlineData("""{"Cells":[{"Row":0,"Col":0,"Expression":"x"}]}""")]
     public void LegacyJsonLoadsAsOneSheet(string content) {
-        var path = Path.Combine(_directory, "legacy.json");
+        var path = _temp.PathTo("legacy.json");
         File.WriteAllText(path, content);
         var sheet = Assert.Single(_files.LoadWorkbook(path).Sheets);
         Assert.Equal("x", Assert.Single(sheet.Cells).Expression);

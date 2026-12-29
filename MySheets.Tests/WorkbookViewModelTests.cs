@@ -12,15 +12,15 @@ namespace MySheets.Tests;
 
 public sealed class WorkbookViewModelTests : IDisposable {
     private readonly MainWindowViewModel _vm = new();
-    private readonly string _directory = Directory.CreateTempSubdirectory().FullName;
+    private readonly TempDirectory _temp = new();
 
-    public void Dispose() => Directory.Delete(_directory, true);
+    public void Dispose() => _temp.Dispose();
 
     [Theory]
     [InlineData(".json")]
     [InlineData(".xlsx")]
     public async Task SaveOpenRenameAndRemoveOperateOnOneWorkbook(string extension) {
-        var path = Path.Combine(_directory, "Report" + extension);
+        var path = _temp.PathTo("Report" + extension);
         var first = _vm.ActiveSheet!;
         first.Rows[0].Cells[0].Expression = "=Sheet2!A1+1";
         _vm.AddNewSheet();
@@ -72,7 +72,7 @@ public sealed class WorkbookViewModelTests : IDisposable {
 
     [Fact]
     public void CombinedGridLimitIsCheckedBeforeReplacingOpenTabs() {
-        var path = Path.Combine(_directory, "large.json");
+        var path = _temp.PathTo("large.json");
         File.WriteAllText(path, """
             {"Sheets":[
               {"SheetName":"One","RowHeights":{"2000":25}},

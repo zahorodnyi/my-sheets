@@ -14,7 +14,7 @@ using MySheets.UI.Views;
 namespace MySheets.Tests;
 
 public sealed class FileErrorPopupTests : IDisposable {
-    private readonly string _directory = Directory.CreateTempSubdirectory("mysheets-").FullName;
+    private readonly TempDirectory _temp = new();
     private readonly MainWindowViewModel _viewModel = new();
     private readonly MainWindow _window;
 
@@ -33,7 +33,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     public void Dispose() {
         _window.DataContext = null;
         _window.Close();
-        Directory.Delete(_directory, recursive: true);
+        _temp.Dispose();
     }
 
     [AvaloniaTheory]
@@ -61,7 +61,7 @@ public sealed class FileErrorPopupTests : IDisposable {
 
     [AvaloniaFact]
     public void FailedSaveFromTheMenuShowsTheErrorAndCanBeRetried() {
-        string folder = Path.Combine(_directory, "removed");
+        string folder = _temp.PathTo("removed");
         string path = Path.Combine(folder, "book.json");
         _viewModel.WorkbookFilePath = path;
 
@@ -78,7 +78,7 @@ public sealed class FileErrorPopupTests : IDisposable {
 
     [AvaloniaFact]
     public void SavingOverADamagedWorkbookShowsTheErrorAndLeavesItAlone() {
-        string path = Path.Combine(_directory, "broken.xlsx");
+        string path = _temp.PathTo("broken.xlsx");
         File.WriteAllText(path, "not a workbook");
         _viewModel.WorkbookFilePath = path;
 
@@ -89,7 +89,7 @@ public sealed class FileErrorPopupTests : IDisposable {
 
     [AvaloniaFact]
     public void CorruptWorkbookPartsShowFriendlyMessages() {
-        string path = Path.Combine(_directory, "corrupt.xlsx");
+        string path = _temp.PathTo("corrupt.xlsx");
         WriteCorruptWorkbook(path);
         Assert.Throws<InvalidDataException>(() => _viewModel.LoadWorkbook(path));
 
@@ -165,7 +165,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     }
 
     private void Open(string name, string? content) {
-        string path = Path.Combine(_directory, name);
+        string path = _temp.PathTo(name);
         if (content != null) {
             File.WriteAllText(path, content);
         }
