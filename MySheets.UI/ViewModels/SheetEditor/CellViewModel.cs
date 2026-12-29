@@ -26,7 +26,10 @@ public class CellViewModel(Cell model, ColumnViewModel column, SheetViewModel sh
             sheet.History.Record(new CellEditAction(model.Expression, value, Apply));
             Apply(value);
 
-            void Apply(string text) => sheet.Worksheet.SetCell(Row, Col, text);
+            // The cell may be gone after its row or column was removed, even if they were added again.
+            void Apply(string text) {
+                if (sheet.Contains(this)) sheet.Worksheet.SetCell(Row, Col, text);
+            }
         }
     }
 

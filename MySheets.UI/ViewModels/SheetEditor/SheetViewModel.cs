@@ -113,6 +113,8 @@ public partial class SheetViewModel : ObservableObject {
     }
 
     private bool IsInGrid(int row, int col) =>
+    internal bool Contains(CellViewModel cell) => IsInGrid(cell.Row, cell.Col) && Rows[cell.Row].Cells[cell.Col] == cell;
+
         row >= 0 && row < Rows.Count && col >= 0 && col < ColumnHeaders.Count;
 
     private void RestoreSelection() {
