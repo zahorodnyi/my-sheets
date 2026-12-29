@@ -21,7 +21,7 @@ public class NumberFormatFileTests {
                 new(0, 5) { Expression = "12", NumberFormat = "[Red]0.0 \"days\"" },
                 new(0, 6) { Expression = "2026-12-25 10:20:30", NumberFormat = "mm/dd/yyyy hh:mm:ss" }
             ];
-            new FileService().Save(path, cells, new(), new());
+            new FileService().SaveWorkbook(path, [("Data", cells, new(), new())]);
             var window = new MainWindowViewModel();
             window.LoadData(path);
             var sheet = window.ActiveSheet!;
@@ -54,8 +54,8 @@ public class NumberFormatFileTests {
         try {
             var service = new FileService();
             var cell = new Cell(0, 0) { Expression = expression, NumberFormat = format };
-            service.Save(path, [cell], new(), new());
-            var loaded = Assert.Single(service.Load(path).Cells);
+            service.SaveWorkbook(path, [("Data", [cell], new(), new())]);
+            var loaded = Assert.Single(Assert.Single(service.LoadWorkbook(path).Sheets).Cells);
             Assert.Equal(expression, loaded.Expression);
             Assert.Null(loaded.NumberFormat);
         }
