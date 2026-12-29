@@ -323,6 +323,17 @@ public sealed class FormulaBarEditingTests : MainWindowTestBase {
     }
 
     [AvaloniaFact]
+    public void ClickedReferenceReplacesTheOneAtTheCaret() {
+        Type("=A1+B2");
+        Click(CellPoint(2, 2));
+        Assert.Equal("=A1+C3", FloatingEditor.Text);
+        FloatingEditor.CaretIndex = 3;
+        Click(CellPoint(3, 3));
+        Assert.Equal("=D4+C3", FloatingEditor.Text);
+        Assert.Equal(3, FloatingEditor.CaretIndex);
+    }
+
+    [AvaloniaFact]
     public void DraggedRangeIsInsertedIntoTheFormulaBarBuffer() {
         Focus(FormulaBar);
         Type("=SUM(");

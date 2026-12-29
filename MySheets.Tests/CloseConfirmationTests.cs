@@ -69,6 +69,21 @@ public sealed class CloseConfirmationTests : IDisposable {
     }
 
     [Theory]
+    [InlineData(0, 1)]
+    [InlineData(1, 2)]
+    [InlineData(2, 1)]
+    public async Task ClosingTheActiveTabActivatesTheNextOneOrThePreviousAtTheEnd(int closed, int expected) {
+        AddSheet(dirty: false);
+        AddSheet(dirty: false);
+        var tabs = _viewModel.Sheets.ToArray();
+        _viewModel.ActiveSheet = tabs[closed];
+
+        await _viewModel.CloseSheetAsync(tabs[closed]);
+
+        Assert.Same(tabs[expected], _viewModel.ActiveSheet);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task ClosingLastSheetSavesItAndAsksForPathOnlyWhenWorkbookHasNone(bool saved) {

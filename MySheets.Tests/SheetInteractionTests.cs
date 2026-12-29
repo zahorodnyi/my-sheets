@@ -263,6 +263,31 @@ public sealed class SheetInteractionTests : MainWindowTestBase {
         Assert.False(Handle.IsVisible);
     }
 
+    [AvaloniaFact]
+    public void DraggingHeaderEdgesCommitsTheEditAndStopsAtTheSmallestSize() {
+        Type("5");
+        DragEdge("ColHeaderScrollViewer", new Point(118, 10), new Vector(40, 0));
+        Assert.Equal("5", Sheet.Rows[0].Cells[0].Expression);
+        Assert.False(Editor.IsVisible);
+        Assert.Equal(160, Sheet.ColumnHeaders[0].Width);
+        DragEdge("ColHeaderScrollViewer", new Point(158, 10), new Vector(-300, 0));
+        Assert.Equal(30, Sheet.ColumnHeaders[0].Width);
+
+        DragEdge("RowHeaderScrollViewer", new Point(10, 23), new Vector(0, 15));
+        Assert.Equal(40, Sheet.Rows[0].Height);
+        DragEdge("RowHeaderScrollViewer", new Point(10, 38), new Vector(0, -100));
+        Assert.Equal(20, Sheet.Rows[0].Height);
+        Assert.True(Sheet.Rows[0].IsHeightManual);
+
+        void DragEdge(string header, Point edge, Vector distance) {
+            var start = View.FindControl<Control>(header)!.TranslatePoint(edge, Window)!.Value;
+            Window.MouseDown(start, MouseButton.Left);
+            Window.MouseMove(start + distance, RawInputModifiers.LeftMouseButton);
+            Window.MouseUp(start + distance, MouseButton.Left);
+            Settle();
+        }
+    }
+
     [AvaloniaTheory]
     [InlineData(1, 18)]
     [InlineData(1.25, 12)]
