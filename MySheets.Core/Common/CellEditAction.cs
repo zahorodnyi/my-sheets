@@ -1,21 +1,14 @@
 namespace MySheets.Core.Common;
 
-public class CellEditAction : IUndoableAction {
-    private readonly Action<string> _updateAction;
-    private string _oldValue;
-    private string _newValue;
-
-    public CellEditAction(string oldValue, string newValue, Action<string> updateAction) {
-        _oldValue = oldValue;
-        _newValue = newValue;
-        _updateAction = updateAction;
-    }
-
+public class CellEditAction(string oldValue, string newValue, Action<string> apply) : IUndoableAction {
     internal void RenameSheetReferences(string oldName, string newName) {
-        if (_oldValue.StartsWith('=')) _oldValue = CellReferenceUtility.RenameSheetReferences(_oldValue, oldName, newName);
-        if (_newValue.StartsWith('=')) _newValue = CellReferenceUtility.RenameSheetReferences(_newValue, oldName, newName);
+        oldValue = Rename(oldValue);
+        newValue = Rename(newValue);
+
+        string Rename(string value) =>
+            value.StartsWith('=') ? CellReferenceUtility.RenameSheetReferences(value, oldName, newName) : value;
     }
 
-    public void Execute() => _updateAction(_newValue);
-    public void Undo() => _updateAction(_oldValue);
+    public void Execute() => apply(newValue);
+    public void Undo() => apply(oldValue);
 }

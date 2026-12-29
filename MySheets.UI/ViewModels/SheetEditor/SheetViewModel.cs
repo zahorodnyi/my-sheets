@@ -186,17 +186,13 @@ public partial class SheetViewModel : ObservableObject {
             return;
         }
         var range = Selection;
-        History.StartGroup();
-        try {
+        History.Group(() => {
             for (int r = range.StartRow; r <= range.EndRow; r++) {
                 for (int c = range.StartCol; c <= range.EndCol; c++) {
                     apply(Rows[r].Cells[c]);
                 }
             }
-        }
-        finally {
-            History.EndGroup();
-        }
+        });
     }
 
     public void SetFontSizeForSelection(double newSize) {
@@ -231,7 +227,7 @@ public partial class SheetViewModel : ObservableObject {
             return;
         }
 
-        History.Execute(new CellStyleAction<double>(oldHeight, newHeight, height => {
+        History.Record(new CellStyleAction<double>(oldHeight, newHeight, height => {
             // Dragging a row header is not recorded, so keep a height the user set after this edit.
             double replacedHeight = height == newHeight ? oldHeight : newHeight;
             if (row.Height == replacedHeight) {
@@ -400,13 +396,9 @@ public partial class SheetViewModel : ObservableObject {
         if (!HasSelection) return string.Empty;
         string text = SheetClipboard.Copy(this, Selection, cut: true);
         var empty = new CellSnapshot();
-        History.StartGroup();
-        try {
+        History.Group(() => {
             ApplyCells(Selection, cell => empty.Apply(cell, string.Empty));
-        }
-        finally {
-            History.EndGroup();
-        }
+        });
         return text;
     }
 
@@ -414,12 +406,8 @@ public partial class SheetViewModel : ObservableObject {
         if (text == null || !HasSelection) {
             return;
         }
-        History.StartGroup();
-        try {
+        History.Group(() => {
             SheetClipboard.Paste(this, text, _anchorRow, _anchorCol);
-        }
-        finally {
-            History.EndGroup();
-        }
+        });
     }
 }

@@ -28,8 +28,7 @@ public partial class SheetViewModel {
             series[slice - firstSlice] = LinearSeries.TryCreate(length, i => SourceCell(slice, first + i));
         }
 
-        History.StartGroup();
-        try {
+        History.Group(() => {
             ApplyCells(target, cell => {
                 int slice = vertical ? cell.Col : cell.Row;
                 int offset = (vertical ? cell.Row : cell.Col) - first;
@@ -41,10 +40,7 @@ public partial class SheetViewModel {
                         cell.Row - original.Row, cell.Col - original.Col);
                 CellSnapshot.From(original).Apply(cell, expression);
             });
-        }
-        finally {
-            History.EndGroup();
-        }
+        });
 
         StartSelection(Math.Min(source.StartRow, target.StartRow), Math.Min(source.StartCol, target.StartCol));
         UpdateSelection(Math.Max(source.EndRow, target.EndRow), Math.Max(source.EndCol, target.EndCol));
