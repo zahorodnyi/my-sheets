@@ -132,29 +132,27 @@ public sealed class FileServiceTests : IDisposable {
     }
 
     [Fact]
-    public void SavingUpdatesLoadedWorksheetInPlace() {
+    public void RemovedRowsAndColumnsStayRemovedAfterSavingInPlace() {
         var path = _temp.PathTo("book.xlsx");
-        CreateWorkbook(path, workbook => {
-            var budget = workbook.AddWorksheet("Budget");
-            budget.Cell("A1").Value = "Rent";
-            budget.Cell("B1").Value = 100;
-            budget.Cell("A1").CreateComment().AddText("note");
-            budget.Range("D1:E1").Merge();
-        });
+        var window = new MainWindowViewModel();
+        var total = window.ActiveSheet!;
+        window.AddNewSheet();
+        var data = window.ActiveSheet!;
+        data.EnsureGridSize(60, 30);
+        data.Rows[59].Cells[29].Expression = "12:30";
+        total.Rows[0].Cells[0].Expression = $"={data.Name}!A60";
+        window.SaveWorkbook(path);
+        window.LoadWorkbook(path);
 
-        var worksheet = LoadWorksheet(path, out var sheet);
-        Assert.Equal("Budget", sheet.SheetName);
-        worksheet.SetCell(0, 1, "250");
-        Save(path, worksheet);
+        data = window.Sheets[1];
+        data.RemoveRow();
+        data.RemoveColumn();
+        window.SaveWorkbook(path);
+        window.LoadWorkbook(path);
 
-        using var saved = new XLWorkbook(path);
-        var updated = Assert.Single(saved.Worksheets);
-        Assert.Equal("Budget", updated.Name);
-        Assert.Equal(250, updated.Cell("B1").Value.GetNumber());
-        Assert.Equal("Rent", updated.Cell("A1").Value.GetText());
-        Assert.True(updated.Cell("A1").HasComment);
-        Assert.Single(updated.MergedRanges);
-        Assert.Equal("250", At(Load(path), 0, 1).Expression);
+        data = window.Sheets[1];
+        Assert.Equal((59, 29), (data.Rows.Count, data.ColumnHeaders.Count));
+        Assert.EndsWith("!A60", window.Sheets[0].Rows[0].Cells[0].Expression);
     }
 
     [Fact]

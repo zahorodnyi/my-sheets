@@ -21,7 +21,7 @@ public class FileService {
 
     public void SaveWorkbook(string path, IEnumerable<SheetData> sheets, bool updateExisting) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
-            XlsxFile.Save(path, sheets, updateExisting);
+            XlsxFile.Save(path, sheets.ToList(), updateExisting);
             return;
         }
 
