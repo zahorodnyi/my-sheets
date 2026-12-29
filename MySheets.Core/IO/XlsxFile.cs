@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
+using DocumentFormat.OpenXml.Office2019.Excel.ThreadedComments;
 using DocumentFormat.OpenXml.Packaging;
 using MySheets.Core.Common;
 using MySheets.Core.Domain;
@@ -38,11 +39,22 @@ internal static class XlsxFile {
         var workbook = document.WorkbookPart!;
         foreach (var sheet in sheets) {
             var entry = workbook.Workbook!.Descendants<OpenXml.Sheet>().Single(entry => entry.Name == sheet.Name);
-            var worksheet = ((WorksheetPart)workbook.GetPartById(entry.Id!)).Worksheet!;
+            var part = (WorksheetPart)workbook.GetPartById(entry.Id!);
+            var worksheet = part.Worksheet!;
             int rowCount = sheet.RowCount, columnCount = sheet.ColumnCount;
+            bool IsOutside(string address) => XLHelper.GetColumnNumberFromAddress(address) > columnCount ||
+                int.Parse(address.AsSpan().TrimStart("ABCDEFGHIJKLMNOPQRSTUVWXYZ")) > rowCount;
 
+            // Excel cannot open a table without its header cells.
+            bool hasTables = part.TableDefinitionParts.Any();
+            foreach (var cell in worksheet.Descendants<OpenXml.Cell>().Where(cell => IsOutside(cell.CellReference!)).ToList()) {
+                if (!hasTables || !cell.HasChildren) cell.Remove();
+            }
             foreach (var row in worksheet.Descendants<OpenXml.Row>().Where(row => row.RowIndex! > rowCount).ToList()) {
-                if (row.Elements<OpenXml.Cell>().All(cell => !cell.HasChildren)) row.Remove();
+                if (!row.HasChildren) row.Remove();
+            }
+            foreach (var comments in part.WorksheetThreadedCommentsParts.Select(comments => comments.ThreadedComments!)) {
+                foreach (var comment in comments.Elements<ThreadedComment>().Where(comment => IsOutside(comment.Ref!)).ToList()) comment.Remove();
             }
 
             // A definition that reaches the last Excel column holds the default style of the sheet.
@@ -119,17 +131,16 @@ internal static class XlsxFile {
             return workbook.Worksheets.Add(sheet.Name);
         }
 
-        int rowCount = sheet.RowCount, columnCount = sheet.ColumnCount;
-        bool InGrid(IXLCell cell) => cell.Address.RowNumber <= rowCount && cell.Address.ColumnNumber <= columnCount;
-
         // Preserve formats that were not loaded into the model, including Excel date and time IDs.
         numberFormats = worksheet.CellsUsed(ReadOptions)
-            .Where(cell => InGrid(cell) && cell.Style.NumberFormat.NumberFormatId != 0)
+            .Where(cell => cell.Style.NumberFormat.NumberFormatId != 0)
             .Select(SavedNumberFormat.From)
             .ToDictionary(format => (format.Row, format.Col));
         worksheet.Clear(XLClearOptions.Contents | XLClearOptions.NormalFormats);
-        foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.Comments).Where(cell => !InGrid(cell)).ToList()) {
-            cell.GetComment().Delete();
+
+        int rowCount = sheet.RowCount, columnCount = sheet.ColumnCount;
+        foreach (var cell in worksheet.CellsUsed(XLCellsUsedOptions.Comments).ToList()) {
+            if (cell.Address.RowNumber > rowCount || cell.Address.ColumnNumber > columnCount) cell.GetComment().Delete();
         }
         return worksheet;
     }
