@@ -181,6 +181,7 @@ public partial class MainWindowViewModel : ObservableObject {
 
     public void LoadWorkbook(string path) {
         var data = _fileService.LoadWorkbook(path);
+        // An Excel file that has only chart sheets loads without any worksheets.
         if (data.Sheets.Count == 0) throw new InvalidDataException("Empty workbook.");
 
         // Validate the combined grid before constructing any cell controls or replacing the current tabs.
@@ -225,7 +226,7 @@ public partial class MainWindowViewModel : ObservableObject {
         sheet.EnsureGridSize((int)rows, (int)cols);
 
         foreach (var cellDto in dto.Cells) {
-            worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression ?? string.Empty);
+            worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression);
 
             var cell = worksheet.GetCell(cellDto.Row, cellDto.Col);
             if (cellDto.NumberFormat is { Length: > 0 } format) cell.NumberFormat = format;
