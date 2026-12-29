@@ -111,9 +111,9 @@ public partial class SheetViewModel : ObservableObject {
     }
 
     private bool IsInGrid(int row, int col) =>
-    internal bool Contains(CellViewModel cell) => IsInGrid(cell.Row, cell.Col) && Rows[cell.Row].Cells[cell.Col] == cell;
-
         row >= 0 && row < Rows.Count && col >= 0 && col < ColumnHeaders.Count;
+
+    internal bool Contains(CellViewModel cell) => IsInGrid(cell.Row, cell.Col) && Rows[cell.Row].Cells[cell.Col] == cell;
 
     private void RestoreSelection() {
         HideRefSelection();
@@ -161,6 +161,11 @@ public partial class SheetViewModel : ObservableObject {
         _activeColHeader.IsActive = true;
         IsSelectionVisible = true;
         UpdateSelection(row, col);
+    }
+
+    internal void Select(SelectionRange range) {
+        StartSelection(range.StartRow, range.StartCol);
+        UpdateSelection(range.EndRow, range.EndCol);
     }
 
     public void UpdateSelection(int row, int col) {
@@ -400,11 +405,7 @@ public partial class SheetViewModel : ObservableObject {
     }
 
     public void PasteData(string text) {
-        if (text == null || !HasSelection) {
-            return;
-        }
-        History.Group(() => {
-            SheetClipboard.Paste(this, text, _anchorRow, _anchorCol);
-        });
+        if (!HasSelection) return;
+        History.Group(() => SheetClipboard.Paste(this, text, Selection.StartRow, Selection.StartCol));
     }
 }
