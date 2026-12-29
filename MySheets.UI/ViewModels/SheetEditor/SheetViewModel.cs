@@ -11,8 +11,7 @@ using MySheets.Core.Domain;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-public partial class SheetViewModel : ObservableObject
-{
+public partial class SheetViewModel : ObservableObject {
     internal const int DefaultRows = 50;
     internal const int DefaultColumns = 25;
     private const double DefaultRowHeight = 25;
@@ -63,8 +62,7 @@ public partial class SheetViewModel : ObservableObject
 
     public SheetViewModel(string name) : this(new Workbook().AddSheet(name)) { }
 
-    internal SheetViewModel(Worksheet worksheet)
-    {
+    internal SheetViewModel(Worksheet worksheet) {
         Worksheet = worksheet;
         History = new UndoRedoManager(100);
 
@@ -74,8 +72,7 @@ public partial class SheetViewModel : ObservableObject
         EnsureGridSize(DefaultRows, DefaultColumns);
 
         Worksheet.CellStateChanged += OnCellStateChanged;
-        History.StateChanged += (s, e) =>
-        {
+        History.StateChanged += (s, e) => {
             UndoCommand.NotifyCanExecuteChanged();
             RedoCommand.NotifyCanExecuteChanged();
             // Recorded edits, undo and redo can all change row heights.
@@ -95,32 +92,25 @@ public partial class SheetViewModel : ObservableObject
     private bool CanUndo() => History.CanUndo;
     private bool CanRedo() => History.CanRedo;
 
-    private void OnSizeChanged(object? sender, PropertyChangedEventArgs e)
-    {
-        if (e.PropertyName is nameof(RowViewModel.Height) or nameof(ColumnViewModel.Width))
-        {
+    private void OnSizeChanged(object? sender, PropertyChangedEventArgs e) {
+        if (e.PropertyName is nameof(RowViewModel.Height) or nameof(ColumnViewModel.Width)) {
             HasUnsavedChanges = true;
             UpdateSelectionGeometry();
         }
     }
 
-    private void OnCellStateChanged(int row, int col)
-    {
-        if (IsInGrid(row, col))
-        {
+    private void OnCellStateChanged(int row, int col) {
+        if (IsInGrid(row, col)) {
             var vm = Rows[row].Cells[col];
             vm.Refresh();
         }
     }
 
-    public void EnsureGridSize(int minRows, int minCols)
-    {
-        while (ColumnHeaders.Count < minCols)
-        {
+    public void EnsureGridSize(int minRows, int minCols) {
+        while (ColumnHeaders.Count < minCols) {
             AddColumn();
         }
-        while (Rows.Count < minRows)
-        {
+        while (Rows.Count < minRows) {
             AddRow();
         }
     }
@@ -128,11 +118,9 @@ public partial class SheetViewModel : ObservableObject
     private bool IsInGrid(int row, int col) =>
         row >= 0 && row < Rows.Count && col >= 0 && col < ColumnHeaders.Count;
 
-    private void RestoreSelection()
-    {
+    private void RestoreSelection() {
         HideRefSelection();
-        if (Rows.Count == 0 || ColumnHeaders.Count == 0)
-        {
+        if (Rows.Count == 0 || ColumnHeaders.Count == 0) {
             ClearActiveHeaders();
             SelectedCell = null;
             _anchorRow = _currentRow = _anchorCol = _currentCol = 0;
@@ -141,8 +129,7 @@ public partial class SheetViewModel : ObservableObject
             CurrentAddress = string.Empty;
             return;
         }
-        if (SelectedCell == null)
-        {
+        if (SelectedCell == null) {
             return;
         }
 
@@ -152,24 +139,19 @@ public partial class SheetViewModel : ObservableObject
         UpdateSelection(endRow, endCol);
     }
 
-    private void ClearActiveHeaders()
-    {
-        if (_activeRowHeader != null)
-        {
+    private void ClearActiveHeaders() {
+        if (_activeRowHeader != null) {
             _activeRowHeader.IsActive = false;
         }
-        if (_activeColHeader != null)
-        {
+        if (_activeColHeader != null) {
             _activeColHeader.IsActive = false;
         }
         _activeRowHeader = null;
         _activeColHeader = null;
     }
 
-    public void StartSelection(int row, int col)
-    {
-        if (!IsInGrid(row, col))
-        {
+    public void StartSelection(int row, int col) {
+        if (!IsInGrid(row, col)) {
             return;
         }
         ClearActiveHeaders();
@@ -184,10 +166,8 @@ public partial class SheetViewModel : ObservableObject
         UpdateSelection(row, col);
     }
 
-    public void UpdateSelection(int row, int col)
-    {
-        if (!IsInGrid(row, col))
-        {
+    public void UpdateSelection(int row, int col) {
+        if (!IsInGrid(row, col)) {
             return;
         }
         _currentRow = row;
@@ -201,52 +181,40 @@ public partial class SheetViewModel : ObservableObject
 
     public void ApplyStyleToSelection(Action<CellViewModel> applyAction) => ApplyToSelection(applyAction);
 
-    private void ApplyToSelection(Action<CellViewModel> apply)
-    {
-        if (!IsInGrid(_anchorRow, _anchorCol))
-        {
+    private void ApplyToSelection(Action<CellViewModel> apply) {
+        if (!IsInGrid(_anchorRow, _anchorCol)) {
             return;
         }
         var range = Selection;
         History.StartGroup();
-        try
-        {
-            for (int r = range.StartRow; r <= range.EndRow; r++)
-            {
-                for (int c = range.StartCol; c <= range.EndCol; c++)
-                {
+        try {
+            for (int r = range.StartRow; r <= range.EndRow; r++) {
+                for (int c = range.StartCol; c <= range.EndCol; c++) {
                     apply(Rows[r].Cells[c]);
                 }
             }
         }
-        finally
-        {
+        finally {
             History.EndGroup();
         }
     }
 
-    public void SetFontSizeForSelection(double newSize)
-    {
+    public void SetFontSizeForSelection(double newSize) {
         var range = Selection;
-        ApplyToSelection(cell =>
-        {
+        ApplyToSelection(cell => {
             cell.FontSize = newSize;
-            if (cell.Col == range.EndCol)
-            {
+            if (cell.Col == range.EndCol) {
                 FitRowHeight(Rows[cell.Row], newSize);
             }
         });
     }
 
     // Paste and fill fit each affected row once, after all its cells have their new styles.
-    internal void ApplyCells(SelectionRange range, Action<CellViewModel> apply)
-    {
-        for (int r = range.StartRow; r <= range.EndRow; r++)
-        {
+    internal void ApplyCells(SelectionRange range, Action<CellViewModel> apply) {
+        for (int r = range.StartRow; r <= range.EndRow; r++) {
             var row = Rows[r];
             double maxSize = 0;
-            for (int c = range.StartCol; c <= range.EndCol; c++)
-            {
+            for (int c = range.StartCol; c <= range.EndCol; c++) {
                 apply(row.Cells[c]);
                 maxSize = Math.Max(maxSize, row.Cells[c].FontSize);
             }
@@ -254,36 +222,29 @@ public partial class SheetViewModel : ObservableObject
         }
     }
 
-    private void FitRowHeight(RowViewModel row, double newSize)
-    {
+    private void FitRowHeight(RowViewModel row, double newSize) {
         double oldHeight = row.Height;
         double newHeight = row.IsHeightManual
             ? Math.Max(oldHeight, newSize * RowHeightPerFontSize)
             : Math.Max(DefaultRowHeight, row.Cells.Max(cell => cell.FontSize) * RowHeightPerFontSize);
-        if (newHeight == oldHeight)
-        {
+        if (newHeight == oldHeight) {
             return;
         }
 
-        History.Execute(new CellStyleAction<double>(oldHeight, newHeight, height =>
-        {
+        History.Execute(new CellStyleAction<double>(oldHeight, newHeight, height => {
             // Dragging a row header is not recorded, so keep a height the user set after this edit.
             double replacedHeight = height == newHeight ? oldHeight : newHeight;
-            if (row.Height == replacedHeight)
-            {
+            if (row.Height == replacedHeight) {
                 row.Height = height;
             }
         }));
         row.Height = newHeight;
     }
 
-    public void ApplyBorderSelection(string mode)
-    {
+    public void ApplyBorderSelection(string mode) {
         var range = Selection;
-        ApplyToSelection(cell =>
-        {
-            if (mode == "None")
-            {
+        ApplyToSelection(cell => {
+            if (mode == "None") {
                 cell.SetBorder(SheetStyleDefaults.BorderThickness);
                 return;
             }
@@ -292,10 +253,8 @@ public partial class SheetViewModel : ObservableObject
             bool top = cell.Row == range.StartRow;
             bool right = cell.Col == range.EndCol;
             bool bottom = cell.Row == range.EndRow;
-            if (mode == "Outside")
-            {
-                if (!(left || top || right || bottom))
-                {
+            if (mode == "Outside") {
+                if (!(left || top || right || bottom)) {
                     return;
                 }
                 var border = cell.BorderThickness;
@@ -304,12 +263,10 @@ public partial class SheetViewModel : ObservableObject
                 right |= border.Right > 0;
                 bottom |= border.Bottom > 0;
             }
-            else if (mode == "All")
-            {
+            else if (mode == "All") {
                 right = bottom = true;
             }
-            else
-            {
+            else {
                 return;
             }
 
@@ -321,63 +278,51 @@ public partial class SheetViewModel : ObservableObject
 
     public void ClearSelectionContent() => ApplyToSelection(cell => cell.Expression = string.Empty);
 
-    private void UpdateAddressText()
-    {
+    private void UpdateAddressText() {
         var (r1, r2, c1, c2) = Selection;
         string first = $"{CellReferenceUtility.GetColumnName(c1)}{r1 + 1}";
         CurrentAddress = r1 == r2 && c1 == c2 ? first : $"{first}:{CellReferenceUtility.GetColumnName(c2)}{r2 + 1}";
     }
 
-    internal void UpdateSelectionGeometry()
-    {
-        if (!IsSelectionVisible)
-        {
+    internal void UpdateSelectionGeometry() {
+        if (!IsSelectionVisible) {
             return;
         }
         (SelectionX, SelectionY, SelectionWidth, SelectionHeight) = GetGeometry(Selection);
         SelectionGeometryUpdated?.Invoke(this, EventArgs.Empty);
     }
 
-    internal (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range)
-    {
+    internal (double X, double Y, double Width, double Height) GetGeometry(SelectionRange range) {
         var (startR, endR, startC, endC) = range;
         double x = 0;
         double y = 0;
         double w = 0;
         double h = 0;
 
-        for (int c = 0; c < startC; c++)
-        {
+        for (int c = 0; c < startC; c++) {
             x += ColumnHeaders[c].Width;
         }
-        for (int r = 0; r < startR; r++)
-        {
+        for (int r = 0; r < startR; r++) {
             y += Rows[r].Height;
         }
-        for (int c = startC; c <= endC; c++)
-        {
+        for (int c = startC; c <= endC; c++) {
             w += ColumnHeaders[c].Width;
         }
-        for (int r = startR; r <= endR; r++)
-        {
+        for (int r = startR; r <= endR; r++) {
             h += Rows[r].Height;
         }
 
         return (x, y, w, h);
     }
 
-    public void ShowRefSelection(int row, int col, int endRow = -1, int endCol = -1)
-    {
-        if (endRow == -1)
-        {
+    public void ShowRefSelection(int row, int col, int endRow = -1, int endCol = -1) {
+        if (endRow == -1) {
             endRow = row;
         }
-        if (endCol == -1)
-        {
+        if (endCol == -1) {
             endCol = col;
         }
-        if (!IsInGrid(row, col) || !IsInGrid(endRow, endCol))
-        {
+        if (!IsInGrid(row, col) || !IsInGrid(endRow, endCol)) {
             return;
         }
         (RefSelectionX, RefSelectionY, RefSelectionWidth, RefSelectionHeight) =
@@ -385,18 +330,15 @@ public partial class SheetViewModel : ObservableObject
         IsRefSelectionVisible = true;
     }
 
-    public void HideRefSelection()
-    {
+    public void HideRefSelection() {
         IsRefSelectionVisible = false;
     }
 
     [RelayCommand]
-    public void AddRow()
-    {
+    public void AddRow() {
         int rowIndex = Rows.Count;
         var rowCells = new List<CellViewModel>();
-        for (int c = 0; c < ColumnHeaders.Count; c++)
-        {
+        for (int c = 0; c < ColumnHeaders.Count; c++) {
             var cellModel = Worksheet.GetCell(rowIndex, c);
             rowCells.Add(new CellViewModel(cellModel, Worksheet, ColumnHeaders[c], this));
         }
@@ -407,10 +349,8 @@ public partial class SheetViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void RemoveRow()
-    {
-        if (Rows.Count == 0)
-        {
+    public void RemoveRow() {
+        if (Rows.Count == 0) {
             return;
         }
         Rows.RemoveAt(Rows.Count - 1);
@@ -420,14 +360,12 @@ public partial class SheetViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void AddColumn()
-    {
+    public void AddColumn() {
         int colIndex = ColumnHeaders.Count;
         var newColumn = new ColumnViewModel(CellReferenceUtility.GetColumnName(colIndex));
         newColumn.PropertyChanged += OnSizeChanged;
         ColumnHeaders.Add(newColumn);
-        for (int r = 0; r < Rows.Count; r++)
-        {
+        for (int r = 0; r < Rows.Count; r++) {
             var cellModel = Worksheet.GetCell(r, colIndex);
             Rows[r].Cells.Add(new CellViewModel(cellModel, Worksheet, newColumn, this));
         }
@@ -435,16 +373,12 @@ public partial class SheetViewModel : ObservableObject
     }
 
     [RelayCommand]
-    public void RemoveColumn()
-    {
-        if (ColumnHeaders.Count > 0)
-        {
+    public void RemoveColumn() {
+        if (ColumnHeaders.Count > 0) {
             int lastColIndex = ColumnHeaders.Count - 1;
             ColumnHeaders.RemoveAt(lastColIndex);
-            foreach (var row in Rows)
-            {
-                if (row.Cells.Count > 0)
-                {
+            foreach (var row in Rows) {
+                if (row.Cells.Count > 0) {
                     row.Cells.RemoveAt(row.Cells.Count - 1);
                 }
             }
@@ -454,8 +388,7 @@ public partial class SheetViewModel : ObservableObject
         }
     }
 
-    public bool ValidateFormula(string formula)
-    {
+    public bool ValidateFormula(string formula) {
         return Worksheet.IsFormulaValid(formula);
     }
 
@@ -463,36 +396,29 @@ public partial class SheetViewModel : ObservableObject
 
     public string CopySelection() => HasSelection ? SheetClipboard.Copy(this, Selection) : string.Empty;
 
-    public string CutSelection()
-    {
+    public string CutSelection() {
         if (!HasSelection) return string.Empty;
         string text = SheetClipboard.Copy(this, Selection, cut: true);
         var empty = new CellSnapshot();
         History.StartGroup();
-        try
-        {
+        try {
             ApplyCells(Selection, cell => empty.Apply(cell, string.Empty));
         }
-        finally
-        {
+        finally {
             History.EndGroup();
         }
         return text;
     }
 
-    public void PasteData(string text)
-    {
-        if (text == null || !HasSelection)
-        {
+    public void PasteData(string text) {
+        if (text == null || !HasSelection) {
             return;
         }
         History.StartGroup();
-        try
-        {
+        try {
             SheetClipboard.Paste(this, text, _anchorRow, _anchorCol);
         }
-        finally
-        {
+        finally {
             History.EndGroup();
         }
     }

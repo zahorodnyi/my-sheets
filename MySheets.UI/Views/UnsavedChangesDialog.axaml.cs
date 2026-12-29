@@ -4,19 +4,15 @@ using MySheets.UI.ViewModels;
 
 namespace MySheets.UI.Views;
 
-public partial class UnsavedChangesDialog : Window
-{
-    public UnsavedChangesDialog()
-    {
+public partial class UnsavedChangesDialog : Window {
+    public UnsavedChangesDialog() {
         InitializeComponent();
         Opened += (_, _) => (SaveButton.IsDefault ? SaveButton : CancelButton).Focus();
     }
 
-    public UnsavedChangesDialog(string workbookName, string? saveError, string? removedSheet) : this()
-    {
+    public UnsavedChangesDialog(string workbookName, string? saveError, string? removedSheet) : this() {
         Question.Text = $"Do you want to save the changes to \"{workbookName}\"?";
-        if (removedSheet != null)
-        {
+        if (removedSheet != null) {
             Title = "Remove Sheet";
             Question.Text = $"Remove \"{removedSheet}\" from \"{workbookName}\"?";
             Details.Text = "Removing this sheet discards its edits. Choose “Remove and Save” to save the workbook without it.";

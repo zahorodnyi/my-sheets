@@ -77,14 +77,14 @@ public class FileService {
 
     private static SheetDto ToDto(string? name, IEnumerable<Cell> cells, Dictionary<int, double> rowHeights,
         Dictionary<int, double> colWidths) => new() {
-        SheetName = name,
-        Cells = cells.Where(ShouldSave).Select(c => new CellDto(
-            c.Row, c.Col, c.Expression, c.FontSize, c.IsBold, c.IsItalic,
-            c.TextColor, c.BackgroundColor, c.BorderThickness, c.TextAlignment,
-            c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat)).ToList(),
-        RowHeights = rowHeights,
-        ColumnWidths = colWidths
-    };
+            SheetName = name,
+            Cells = cells.Where(ShouldSave).Select(c => new CellDto(
+                c.Row, c.Col, c.Expression, c.FontSize, c.IsBold, c.IsItalic,
+                c.TextColor, c.BackgroundColor, c.BorderThickness, c.TextAlignment,
+                c.NumberFormat == CellDefaults.NumberFormat ? null : c.NumberFormat)).ToList(),
+            RowHeights = rowHeights,
+            ColumnWidths = colWidths
+        };
 
     private static XLWorkbook OpenOrCreate(string path) =>
         File.Exists(path) && new FileInfo(path).Length > 0 ? new XLWorkbook(path) : new XLWorkbook();
