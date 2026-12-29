@@ -356,6 +356,26 @@ public sealed class FormulaBarEditingTests : MainWindowTestBase {
         Assert.Equal("=B2+1", FormulaBar.Text);
     }
 
+    [AvaloniaFact]
+    public void ChangingTheSelectionOrSheetFromCodeRemovesTheReferenceHighlight() {
+        var sheet = Sheet;
+        Type("=");
+        Click(CellPoint(1, 1));
+        Assert.True(sheet.IsRefSelectionVisible);
+        sheet.StartSelection(2, 2);
+        Assert.False(sheet.IsRefSelectionVisible);
+
+        View.Focus();
+        Type("=");
+        Click(CellPoint(1, 1));
+        Assert.True(sheet.IsRefSelectionVisible);
+        ViewModel.AddNewSheet();
+        Settle();
+        ViewModel.ActiveSheet = sheet;
+        Settle();
+        Assert.False(sheet.IsRefSelectionVisible);
+    }
+
     [AvaloniaTheory]
     [InlineData(RawInputModifiers.Control | RawInputModifiers.Alt, "€")]
     [InlineData(RawInputModifiers.Control, "")]
