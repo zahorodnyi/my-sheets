@@ -46,6 +46,8 @@ public class FormulaFunctionTests {
     [InlineData("=abs(-5)", 5.0)]
     [InlineData("=SQRT(16)", 4.0)]
     [InlineData("=SQRT(-1)", "#ERROR!")]
+    [InlineData("=MOD(100000000000000000000,3)", 1.0)]
+    [InlineData("=MOD(6,-3)", 0.0)]
     [InlineData("=MOD(7,3)", 1.0)]
     [InlineData("=MOD(-7,3)", 2.0)]
     [InlineData("=MOD(7,-3)", -2.0)]

@@ -135,7 +135,10 @@ public class FormulaEvaluator {
             if (second.IsError) return second;
             if (call.Name == "MOD") {
                 double divisor = second.Number;
-                return divisor == 0 ? Error : Numeric(number - divisor * Math.Floor(number / divisor));
+                if (divisor == 0) return Error;
+                double remainder = number % divisor;
+                if (remainder != 0 && Math.Sign(remainder) != Math.Sign(divisor)) remainder += divisor;
+                return Numeric(remainder);
             }
             return Round(number, Math.Truncate(second.Number));
         }
@@ -208,6 +211,7 @@ public class FormulaEvaluator {
             if (call.Arguments.Any(MissingSource)) return Error;
             double count = 0;
             foreach (var (value, source) in Values(call)) {
+                if (value.Kind == ValueKind.Cycle) return value;
                 bool direct = source is not (Area or Reference);
                 if (call.Name == "COUNT") {
                     if (value.Kind == ValueKind.Number || (direct && !value.AsNumber(false).IsError)) count++;
@@ -231,6 +235,7 @@ public class FormulaEvaluator {
             double total = 0;
             foreach (var (row, col) in range.Cells()) {
                 var value = resolve(area.Sheet, row, col);
+                if (value.Kind == ValueKind.Cycle) return value;
                 if (!condition.Matches(value)) continue;
                 if (call.Name == "COUNTIF") {
                     total++;
