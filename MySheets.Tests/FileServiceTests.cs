@@ -2,10 +2,60 @@ using System.Globalization;
 using ClosedXML.Excel;
 using MySheets.Core.Domain;
 using MySheets.Core.IO;
+using MySheets.UI.ViewModels;
 
 namespace MySheets.Tests;
 
 public class FileServiceTests {
+    [Fact]
+    public void OutsideBordersSurviveReloadAndResave() => WithTempXlsx(path => {
+        var window = new MainWindowViewModel();
+        var sheet = window.ActiveSheet!;
+        sheet.StartSelection(0, 0);
+        sheet.UpdateSelection(1, 1);
+        sheet.ApplyBorderSelection("Outside");
+        window.SaveData(path);
+
+        window.LoadData(path);
+        Assert.Equal("0, 0, 1, 1", window.ActiveSheet!.Worksheet.GetCell(1, 1).BorderThickness);
+        window.SaveData(path);
+        using var saved = new XLWorkbook(path);
+        var border = saved.Worksheet(1).Cell("B2").Style.Border;
+        Assert.Equal(XLBorderStyleValues.Thin, border.RightBorder);
+        Assert.Equal(XLBorderStyleValues.Thin, border.BottomBorder);
+    });
+
+    [Fact]
+    public void SaveAsDiscardsDestinationFormattingCommentsAndMerges() => WithTempXlsx(path => {
+        var window = new MainWindowViewModel();
+        var sheet = window.ActiveSheet!;
+        sheet.Worksheet.SetCell(0, 0, "42");
+        CreateWorkbook(path, workbook => {
+            var destination = workbook.AddWorksheet(sheet.Name);
+            destination.Cell("A1").Value = 0.1;
+            destination.Cell("A1").Style.NumberFormat.Format = "0%";
+            destination.Cell("A1").CreateComment().AddText("old note");
+            destination.Range("D1:E1").Merge();
+        });
+
+        window.SaveData(path);
+        using var saved = new XLWorkbook(path);
+        var result = Assert.Single(saved.Worksheets);
+        Assert.Equal(42, result.Cell("A1").Value.GetNumber());
+        Assert.Equal(0, result.Cell("A1").Style.NumberFormat.NumberFormatId);
+        Assert.False(result.Cell("A1").HasComment);
+        Assert.Empty(result.MergedRanges);
+    });
+
+    [Fact]
+    public void SaveAsDoesNotReadTheDestination() => WithTempXlsx(path => {
+        File.WriteAllText(path, "not a workbook");
+        var window = new MainWindowViewModel();
+        window.ActiveSheet!.Worksheet.SetCell(0, 0, "42");
+        window.SaveData(path);
+        Assert.Equal("42", At(Load(path), 0, 0).Expression);
+    });
+
     [Theory]
     [InlineData(".json")]
     [InlineData(".xlsx")]
@@ -25,7 +75,9 @@ public class FileServiceTests {
                 new(4, 5) { TextAlignment = "Right" },
                 new(8, 8)
             ];
-            new FileService().SaveWorkbook(path, [("Data", cells, new() { [1] = 28 }, new() { [1] = 98 })]);
+            new FileService().SaveWorkbook(path, [
+                ("Data", cells, new() { [1] = 28 }, new() { [1] = 98 })
+            ], updateExisting: false);
             if (extension == ".xlsx") {
                 using var workbook = new XLWorkbook(path);
                 Assert.Equal(XLDataType.Number, workbook.Worksheet(1).Cell("A1").DataType);
@@ -245,7 +297,7 @@ public class FileServiceTests {
         try {
             string[] expressions = ["'00123", "'=2+3", "TRUE", "2024-01-15", "=1+1"];
             var cells = expressions.Select((e, i) => new Cell(i, 0) { Expression = e });
-            new FileService().SaveWorkbook(path, [("Data", cells, new(), new())]);
+            new FileService().SaveWorkbook(path, [("Data", cells, new(), new())], updateExisting: false);
             var sheet = Load(path);
             Assert.Equal("Data", sheet.SheetName);
             Assert.Equal(expressions, sheet.Cells.Select(c => c.Expression));
@@ -283,5 +335,5 @@ public class FileServiceTests {
     private static SheetDto Load(string path) => Assert.Single(new FileService().LoadWorkbook(path).Sheets);
 
     private static void Save(string path, Worksheet worksheet) =>
-        new FileService().SaveWorkbook(path, [(worksheet.Name, worksheet.Cells, new(), new())]);
+        new FileService().SaveWorkbook(path, [(worksheet.Name, worksheet.Cells, new(), new())], updateExisting: true);
 }

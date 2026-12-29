@@ -20,9 +20,9 @@ public class FileService {
         cell.TextAlignment != CellDefaults.TextAlignment;
 
     public void SaveWorkbook(string path, IEnumerable<(string Name, IEnumerable<Cell> Cells,
-        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets) {
+        Dictionary<int, double> RowHeights, Dictionary<int, double> ColumnWidths)> sheets, bool updateExisting) {
         if (path.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase)) {
-            XlsxFile.Save(path, sheets);
+            XlsxFile.Save(path, sheets, updateExisting);
             return;
         }
 
