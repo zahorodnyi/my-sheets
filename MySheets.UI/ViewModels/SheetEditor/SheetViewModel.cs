@@ -136,6 +136,7 @@ public partial class SheetViewModel : ObservableObject {
             _layoutScale = value;
             GridChanged?.Invoke();
             UpdateSelectionBounds();
+            HideRefSelection();
         }
     }
 

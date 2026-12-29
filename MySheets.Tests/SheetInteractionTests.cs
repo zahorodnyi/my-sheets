@@ -349,6 +349,18 @@ public sealed class SheetInteractionTests : IDisposable {
         Assert.Equal("C2", Sheet.CurrentAddress);
     }
 
+    [AvaloniaFact]
+    public void ScaleChangeHidesTheReferenceOutline() {
+        _window.KeyTextInput("=");
+        var point = View.FindControl<Panel>("CellPanel")!.TranslatePoint(new Point(130, 330), _window)!.Value;
+        _window.MouseDown(point, MouseButton.Left);
+        _window.MouseUp(point, MouseButton.Left);
+        Assert.True(Sheet.IsRefSelectionVisible);
+        SetRenderScaling(1.25);
+        Assert.False(Sheet.IsRefSelectionVisible);
+        Assert.Equal("=B14", Editor.Text);
+    }
+
     // The headless platform has no public way to change the scaling of a window.
     private void SetRenderScaling(double scaling) {
         var platform = _window.PlatformImpl!;
