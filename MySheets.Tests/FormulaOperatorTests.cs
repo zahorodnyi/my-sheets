@@ -5,6 +5,30 @@ using MySheets.Core.Domain;
 namespace MySheets.Tests;
 
 public class FormulaOperatorTests {
+    [Fact]
+    public void RangeLimitAppliesToEachRectangleIndependently() {
+        var sheet = new Worksheet();
+        Assert.True(sheet.IsFormulaValid("=SUM(A1:A1048576,B524288:A1)"));
+        Assert.False(sheet.IsFormulaValid("=SUM(A1:A1048577)"));
+        Assert.False(sheet.IsFormulaValid("=SUM(B524289:A1)"));
+        Assert.False(sheet.IsFormulaValid("=SUM(A1:D1073741824)"));
+    }
+
+    [Fact]
+    public void ParserLimitsNesting() {
+        var sheet = new Worksheet();
+        Assert.True(sheet.IsFormulaValid("=" + new string('-', 256) + "1"));
+        Assert.False(sheet.IsFormulaValid("=" + new string('-', 257) + "1"));
+    }
+
+    [Fact]
+    public void LongLeftAssociativeChainTracksItsInput() {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 1, "=A1" + string.Concat(Enumerable.Repeat("-1", 10000)));
+        sheet.SetCell(0, 0, "1");
+        Assert.Equal(-9999d, sheet.GetCell(0, 1).Value);
+    }
+
     [Theory]
     [InlineData("=AVERAGE(B1:B1)", 0.0)]
     [InlineData("=MIN(B1:B1)", 0.0)]

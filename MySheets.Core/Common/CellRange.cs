@@ -6,6 +6,10 @@ internal readonly record struct CellRange(int Top, int Left, int Bottom, int Rig
         if (parts.Length != 2) throw new ArgumentException("Invalid range format.");
         var start = CellReferenceUtility.ParseReference(parts[0]);
         var end = CellReferenceUtility.ParseReference(parts[1]);
+        long rows = Math.Abs(start.Row - end.Row) + 1L;
+        long columns = Math.Abs(start.Col - end.Col) + 1L;
+        if (rows * columns > 1_048_576) throw new ArgumentException("Range exceeds 1,048,576 cells.");
+
         return new(Math.Min(start.Row, end.Row), Math.Min(start.Col, end.Col),
             Math.Max(start.Row, end.Row), Math.Max(start.Col, end.Col));
     }

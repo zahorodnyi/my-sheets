@@ -5,6 +5,34 @@ namespace MySheets.Tests;
 
 public class ConditionalAggregateTests {
     [Theory]
+    [InlineData("=COUNT(B1)")]
+    [InlineData("=COUNTA(B1:B2)")]
+    [InlineData("=COUNTIF(B1:B2,1)")]
+    [InlineData("=SUMIF(B1:B2,1)")]
+    public void CyclesPropagateAndRecoverInEitherEditOrder(string formula) {
+        foreach (bool formulaFirst in new[] { true, false }) {
+            var sheet = new Worksheet();
+            if (formulaFirst) sheet.SetCell(0, 0, formula);
+            sheet.SetCell(0, 1, "=A1");
+            if (!formulaFirst) sheet.SetCell(0, 0, formula);
+
+            Assert.Equal("#CYCLE!", sheet.GetCell(0, 0).Value);
+            Assert.Equal("#CYCLE!", sheet.GetCell(0, 1).Value);
+            sheet.SetCell(0, 1, "1");
+            Assert.Equal(1d, sheet.GetCell(0, 0).Value);
+        }
+    }
+
+    [Fact]
+    public void NumericFilterSkipsNumericTextAndBooleans() {
+        var sheet = new Worksheet();
+        sheet.SetCell(0, 0, "'20");
+        sheet.SetCell(1, 0, "TRUE");
+        sheet.SetCell(0, 1, """=COUNTIF(A1:A2,">10")""");
+        Assert.Equal(0d, sheet.GetCell(0, 1).Value);
+    }
+
+    [Theory]
     [InlineData("=COUNT(A1:A7)", 2.0)]
     [InlineData("=COUNTA(A1:A7)", 6.0)]
     [InlineData("=count(A1:A7,1+1,TRUE,\"10\",A6)", 5.0)]
