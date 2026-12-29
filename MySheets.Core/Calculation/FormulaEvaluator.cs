@@ -133,10 +133,7 @@ public class FormulaEvaluator {
             if (second.IsError) return second;
             if (call.Name == "MOD") {
                 double divisor = second.Number;
-                if (divisor == 0) return Error;
-                double remainder = number % divisor;
-                if (remainder != 0 && Math.Sign(remainder) != Math.Sign(divisor)) remainder += divisor;
-                return Numeric(remainder);
+                return divisor == 0 ? Error : Numeric(number - divisor * Math.Floor(number / divisor));
             }
             return Round(number, Math.Truncate(second.Number));
         }
