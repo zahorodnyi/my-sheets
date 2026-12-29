@@ -50,10 +50,6 @@ public static partial class CellReferenceUtility {
             IsSheetPrefix(match, oldName)
                 ? FormatSheetName(newName) + "!" : match.Value);
 
-    [GeneratedRegex(TextOrPrefix + @"|(?<![\w:$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w:$])")]
-    private static partial Regex StandaloneReferenceRegex();
-
-    // Unlike dependency extraction, shifting also visits both endpoints of a range.
     // A name like LOG10 followed by an opening parenthesis is a function call.
     [GeneratedRegex(TextOrPrefix + @"|(?<![\w$])\$?[A-Za-z]+\$?[1-9][0-9]*(?![\w$]|\s*\()")]
     private static partial Regex FormulaReferenceRegex();
@@ -101,15 +97,6 @@ public static partial class CellReferenceUtility {
         }
         return (row - 1, (int)(column - 1));
     }
-
-    public static IEnumerable<(int Row, int Col)> ExtractReferences(string formula) {
-        foreach (Match match in StandaloneReferenceRegex().Matches(formula)) {
-            if (!match.Value.StartsWith('"') && !match.Value.EndsWith('!')) yield return ParseReference(match.Value);
-        }
-    }
-
-    public static IEnumerable<(int Row, int Col)> ParseRange(string rangeExpression) =>
-        CellRange.Parse(rangeExpression).Cells();
 
     public static string GetColumnName(int index) {
         ArgumentOutOfRangeException.ThrowIfNegative(index);

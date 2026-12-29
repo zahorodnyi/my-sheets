@@ -5,6 +5,18 @@ using MySheets.Core.Domain;
 namespace MySheets.Tests;
 
 public class FormulaOperatorTests {
+    [Theory]
+    [InlineData("b2:A1")]
+    [InlineData("$B$2:A$1")]
+    public void ReversedRangesResolveInRowOrder(string range) {
+        var addresses = new List<string>();
+        new FormulaEvaluator().Evaluate($"=SUM({range})+C1", address => {
+            addresses.Add(address);
+            return 1;
+        });
+        Assert.Equal(["A1", "B1", "A2", "B2", "C1"], addresses);
+    }
+
     [Fact]
     public void RangeLimitAppliesToEachRectangleIndependently() {
         var sheet = new Worksheet();

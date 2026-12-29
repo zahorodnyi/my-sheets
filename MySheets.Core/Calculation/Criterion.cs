@@ -29,8 +29,7 @@ internal readonly record struct Criterion(string Operator, FormulaValue Target) 
                 _ => false
             };
         }
-        // Numeric filters such as ">10" must not pick up text or booleans merely
-        // because they sort after all numbers in a formula comparison.
+        // Unlike scalar comparisons, numeric filters must skip text and booleans.
         if (value.IsEmpty || value.IsError) return false;
         if (value.Kind != Target.Kind) return Operator == "<>";
         return value.Compare(Operator, Target);

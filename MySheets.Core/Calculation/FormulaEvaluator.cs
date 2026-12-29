@@ -150,8 +150,7 @@ public class FormulaEvaluator {
                 double scale = Math.Pow(10, -digits);
                 return Numeric(Math.Round(number / scale, MidpointRounding.AwayFromZero) * scale);
             }
-            // Math.Round only accepts 0..15 digits, but tiny values can still have
-            // significant digits beyond that. Split the scale to avoid overflowing it.
+            // Beyond Math.Round's 15 places, split the scale to avoid overflow.
             if (digits > 323) return Numeric(number);
             double factor = Math.Pow(10, Math.Min(digits, 308));
             double extra = Math.Pow(10, Math.Max(digits - 308, 0));

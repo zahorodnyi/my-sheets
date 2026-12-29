@@ -43,4 +43,21 @@ public class CellTests {
         sheet.SetCell(2, 0, "=A1+A2");
         Assert.Equal(123.0, sheet.GetCell(2, 0).Value);
     }
+
+    [Fact]
+    public void NegativeCoordinatesReportTheirParameter() {
+        Assert.Throws<ArgumentOutOfRangeException>("row", () => new Cell(-1, 0));
+        Assert.Throws<ArgumentOutOfRangeException>("column", () => new Cell(0, -1));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ClearingExpressionResetsValue(string? expression) {
+        var cell = new Cell(0, 0) { Expression = "42" };
+        cell.Expression = expression!;
+        Assert.Equal("", cell.Value);
+        Assert.Equal("", cell.Expression);
+        Assert.Equal(CellType.Text, cell.Type);
+    }
 }
