@@ -1,3 +1,4 @@
+using Avalonia.Media;
 using MySheets.UI.ViewModels;
 
 namespace MySheets.Tests;
@@ -60,6 +61,16 @@ public sealed class WorkbookViewModelTests : IDisposable {
         first.Redo();
         Assert.Equal("='My Budget'!A1", first.Rows[0].Cells[0].Expression);
         Assert.Equal("Sheet2!A1", first.Rows[0].Cells[1].Expression);
+    }
+
+    [Fact]
+    public void InvalidColorsInAFileFallBackToTheDefaults() {
+        var path = _temp.PathTo("colors.json");
+        File.WriteAllText(path, """[{"Row":0,"Col":0,"Expression":"x","TextColor":"nope","BackgroundColor":"#12"}]""");
+        _vm.LoadWorkbook(path);
+        var cell = _vm.ActiveSheet!.Rows[0].Cells[0];
+        Assert.Same(Brushes.Black, cell.Foreground);
+        Assert.Same(Brushes.Transparent, cell.Background);
     }
 
     [Fact]
