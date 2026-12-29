@@ -76,18 +76,18 @@ public sealed class CloseConfirmationTests : IDisposable {
     public async Task ClosingLastSheetSavesItAndAsksForPathOnlyWhenWorkbookHasNone(bool saved) {
         string path = PathTo("report.json");
         var sheet = _viewModel.ActiveSheet!;
-        if (saved) _viewModel.SaveData(path);
+        if (saved) _viewModel.SaveWorkbook(path);
         sheet.Rows[0].Cells[0].Expression = "2";
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
         if (!saved) _dialogs.Paths.Enqueue(path);
 
         await _viewModel.CloseSheetAsync(sheet);
 
-        Assert.False(Assert.Single(_dialogs.Asked).RemovingSheet);
+        Assert.Null(Assert.Single(_dialogs.Asked).RemovedSheet);
         Assert.Empty(_viewModel.Sheets);
         Assert.False(_viewModel.HasUnsavedChanges);
         Assert.Equal(saved ? 0 : 1, _dialogs.PickerCount);
-        _viewModel.LoadData(path);
+        _viewModel.LoadWorkbook(path);
         Assert.Equal("2", _viewModel.ActiveSheet!.Rows[0].Cells[0].Expression);
     }
 
@@ -98,7 +98,7 @@ public sealed class CloseConfirmationTests : IDisposable {
         string path = PathTo(file);
         var first = _viewModel.ActiveSheet!;
         var second = AddSheet(dirty: true);
-        _viewModel.SaveData(path);
+        _viewModel.SaveWorkbook(path);
         first.Rows[0].Cells[0].Expression = "keep";
         second.Rows[0].Cells[0].Expression = "discard";
         _dialogs.Choices.Enqueue(UnsavedChangesChoice.Save);
@@ -108,9 +108,9 @@ public sealed class CloseConfirmationTests : IDisposable {
         Assert.Same(first, Assert.Single(_viewModel.Sheets));
         Assert.False(_viewModel.HasUnsavedChanges);
         Assert.True(await _viewModel.ConfirmCloseAllAsync());
-        Assert.True(Assert.Single(_dialogs.Asked).RemovingSheet);
+        Assert.Equal("Sheet2", Assert.Single(_dialogs.Asked).RemovedSheet);
         Assert.Equal(0, _dialogs.PickerCount);
-        _viewModel.LoadData(path);
+        _viewModel.LoadWorkbook(path);
         Assert.Equal("Sheet1", Assert.Single(_viewModel.Sheets).Name);
         Assert.Equal("keep", _viewModel.ActiveSheet!.Rows[0].Cells[0].Expression);
     }
@@ -157,10 +157,10 @@ public sealed class CloseConfirmationTests : IDisposable {
 
         Assert.True(await _viewModel.ConfirmCloseAllAsync());
 
-        Assert.False(Assert.Single(_dialogs.Asked).RemovingSheet);
+        Assert.Null(Assert.Single(_dialogs.Asked).RemovedSheet);
         Assert.False(first.HasUnsavedChanges);
         Assert.False(second.HasUnsavedChanges);
-        _viewModel.LoadData(path);
+        _viewModel.LoadWorkbook(path);
         Assert.Same(_viewModel.Sheets[0], _viewModel.ActiveSheet);
         Assert.Equal("1", _viewModel.Sheets[1].Rows[0].Cells[0].Expression);
         Assert.Equal("1", _viewModel.Sheets[2].Rows[0].Cells[0].Expression);
@@ -187,7 +187,7 @@ public sealed class CloseConfirmationTests : IDisposable {
     public async Task StructuralChangesPromptOnceAndUseTheWorkbookPath(bool remove) {
         var path = PathTo("report.json");
         if (remove) AddSheet(dirty: false);
-        _viewModel.SaveData(path);
+        _viewModel.SaveWorkbook(path);
         if (remove) await _viewModel.CloseSheetAsync(_viewModel.ActiveSheet!);
         else AddSheet(dirty: false);
 
@@ -199,22 +199,22 @@ public sealed class CloseConfirmationTests : IDisposable {
         Assert.Single(_dialogs.Asked);
         Assert.Equal(0, _dialogs.PickerCount);
         Assert.False(_viewModel.HasUnsavedChanges);
-        _viewModel.LoadData(path);
+        _viewModel.LoadWorkbook(path);
         Assert.Equal(remove ? 1 : 2, _viewModel.Sheets.Count);
     }
 
     private sealed class FakeDialogs : IUnsavedChangesDialogs {
         public Queue<UnsavedChangesChoice> Choices { get; } = new();
         public Queue<string?> Paths { get; } = new();
-        public List<(SheetViewModel Sheet, string? Error, bool RemovingSheet)> Asked { get; } = [];
+        public List<(string? RemovedSheet, string? Error)> Asked { get; } = [];
         public int PickerCount { get; private set; }
 
-        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError, bool removingSheet) {
-            Asked.Add((sheet, saveError, removingSheet));
+        public Task<UnsavedChangesChoice> AskToSaveAsync(string? removedSheet, string? saveError) {
+            Asked.Add((removedSheet, saveError));
             return Task.FromResult(Choices.Dequeue());
         }
 
-        public Task<string?> PickSavePathAsync(SheetViewModel sheet) {
+        public Task<string?> PickSavePathAsync() {
             PickerCount++;
             return Task.FromResult(Paths.Dequeue());
         }

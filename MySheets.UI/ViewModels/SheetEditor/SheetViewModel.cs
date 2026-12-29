@@ -18,7 +18,6 @@ public partial class SheetViewModel : ObservableObject {
 
     private double _layoutScale = 1;
 
-    [ObservableProperty] private string? _filePath;
     [ObservableProperty] private bool _hasUnsavedChanges;
 
     [ObservableProperty]

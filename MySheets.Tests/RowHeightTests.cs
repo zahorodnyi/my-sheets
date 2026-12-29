@@ -112,8 +112,8 @@ public class RowHeightTests {
             SetFontSize(sheet, 2, 0, 18);
             sheet.Rows[1].Height = 60;
             sheet.Rows[1].IsHeightManual = true;
-            window.SaveData(path);
-            window.LoadData(path);
+            window.SaveWorkbook(path);
+            window.LoadWorkbook(path);
 
             sheet = window.ActiveSheet!;
             Assert.Same(sheet.Rows[1], Assert.Single(sheet.Rows, row => row.IsHeightManual));

@@ -16,9 +16,13 @@ using MySheets.UI.ViewModels.SheetEditor;
 namespace MySheets.UI.Views;
 
 public partial class MainWindow : Window, IUnsavedChangesDialogs {
+    private static readonly FilePickerFileType JsonFiles = new("JSON Files") { Patterns = ["*.json"] };
+    private static readonly FilePickerFileType ExcelFiles = new("Excel Workbook") { Patterns = ["*.xlsx"] };
+
     private bool _isCloseConfirmed;
 
     internal bool IsSheetBlocked => FileErrorPopup.IsVisible || OwnedWindows.Count > 0;
+    private MainWindowViewModel? ViewModel => DataContext as MainWindowViewModel;
     private SheetView? SheetView => this.GetVisualDescendants().OfType<SheetView>().FirstOrDefault();
 
     public MainWindow() {
@@ -31,24 +35,16 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
 
     protected override void OnDataContextChanged(EventArgs e) {
         base.OnDataContextChanged(e);
-        if (DataContext is MainWindowViewModel vm) {
-            vm.Dialogs = this;
-        }
+        if (ViewModel is { } vm) vm.Dialogs = this;
     }
 
     protected override async void OnClosing(WindowClosingEventArgs e) {
         base.OnClosing(e);
-        if (e.Cancel || _isCloseConfirmed || DataContext is not MainWindowViewModel vm) {
-            return;
-        }
+        if (e.Cancel || _isCloseConfirmed || ViewModel is not { } vm) return;
 
         // Taking focus from the cell editor commits the edit in progress. An open dialog must keep its focus.
-        if (OwnedWindows.Count == 0) {
-            SheetView?.Focus();
-        }
-        if (!vm.HasUnsavedChanges) {
-            return;
-        }
+        if (OwnedWindows.Count == 0) SheetView?.Focus();
+        if (!vm.HasUnsavedChanges) return;
 
         // The window cannot wait for the answer, so it stays open and closes again once confirmed.
         e.Cancel = true;
@@ -63,13 +59,10 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
         }
     }
 
-    public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError, bool removingSheet = false) {
-        if (WindowState == WindowState.Minimized) {
-            WindowState = WindowState.Normal;
-        }
-        var file = Path.GetFileName((DataContext as MainWindowViewModel)?.WorkbookFilePath) ?? "Untitled workbook";
-        var dialog = new UnsavedChangesDialog(file, saveError, removingSheet ? sheet.Name : null);
-        return ShowSheetDialogAsync<UnsavedChangesChoice>(dialog);
+    public Task<UnsavedChangesChoice> AskToSaveAsync(string? removedSheet, string? saveError) {
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        var file = Path.GetFileName(ViewModel?.WorkbookFilePath) ?? "Untitled workbook";
+        return ShowSheetDialogAsync<UnsavedChangesChoice>(new UnsavedChangesDialog(file, removedSheet, saveError));
     }
 
     private async Task<T> ShowSheetDialogAsync<T>(Window dialog) {
@@ -85,29 +78,22 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
     }
 
     private async void OnRenameSheet(object? sender, TappedEventArgs e) {
-        if (sender is not Control { DataContext: SheetViewModel sheet } || DataContext is not MainWindowViewModel vm
-            || IsSheetBlocked || SheetView?.TryFinishEditing() == false) return;
+        if (sender is not Control { DataContext: SheetViewModel sheet } || ViewModel is not { } vm ||
+            IsSheetBlocked || SheetView?.TryFinishEditing() == false) return;
 
         e.Handled = true;
-        var dialog = new RenameSheetDialog(sheet.Name, name => vm.RenameSheet(sheet, name));
-        await ShowSheetDialogAsync<object?>(dialog);
+        await ShowSheetDialogAsync<object?>(new RenameSheetDialog(sheet.Name, name => vm.RenameSheet(sheet, name)));
     }
 
     private async void OnOpenFileClick(object? sender, RoutedEventArgs e) {
         try {
             var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions {
                 Title = "Open Spreadsheet",
-                AllowMultiple = false,
-                FileTypeFilter = new[] {
-                    new FilePickerFileType("Supported Files") { Patterns = new[] { "*.json", "*.xlsx" } },
-                    new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } },
-                    new FilePickerFileType("Excel Workbook") { Patterns = new[] { "*.xlsx" } }
-                }
+                FileTypeFilter = [
+                    new FilePickerFileType("Supported Files") { Patterns = ["*.json", "*.xlsx"] }, JsonFiles, ExcelFiles
+                ]
             });
-
-            if (files.Count >= 1) {
-                OpenFile(files[0].Path.LocalPath);
-            }
+            if (files.Count > 0) OpenFile(files[0].Path.LocalPath);
         }
         catch (Exception ex) {
             ShowOpenError(ex);
@@ -116,9 +102,9 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
 
     public async void OpenFile(string path) {
         try {
-            if (DataContext is not MainWindowViewModel vm || SheetView?.TryFinishEditing() == false) return;
+            if (ViewModel is not { } vm || SheetView?.TryFinishEditing() == false) return;
             if (!File.Exists(path)) throw new FileNotFoundException();
-            if (await vm.ConfirmCloseAllAsync()) vm.LoadData(path);
+            if (await vm.ConfirmCloseAllAsync()) vm.LoadWorkbook(path);
         }
         catch (Exception ex) {
             ShowOpenError(ex);
@@ -126,54 +112,40 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
     }
 
     private async void OnSaveShortcut(object? sender, KeyEventArgs e) {
-        if (e.Key != Key.S || (e.KeyModifiers & ~KeyModifiers.Shift) is not (KeyModifiers.Control or KeyModifiers.Meta)
-            || FontSizeEditor.IsFocused) {
-            return;
-        }
+        if (e.Key != Key.S || (e.KeyModifiers & ~KeyModifiers.Shift) is not (KeyModifiers.Control or KeyModifiers.Meta) ||
+            FontSizeEditor.IsFocused) return;
         e.Handled = true;
         await SaveAsync(e.KeyModifiers.HasFlag(KeyModifiers.Shift));
     }
 
-    private async void OnSaveFileClick(object? sender, RoutedEventArgs e) => await SaveAsync(saveAs: true);
-
     private async void OnSaveClick(object? sender, RoutedEventArgs e) => await SaveAsync(saveAs: false);
 
+    private async void OnSaveAsClick(object? sender, RoutedEventArgs e) => await SaveAsync(saveAs: true);
+
     private async Task SaveAsync(bool saveAs) {
-        if (IsSheetBlocked || DataContext is not MainWindowViewModel { ActiveSheet: { } sheet } vm ||
-            SheetView?.TryFinishEditing() == false) {
-            return;
-        }
+        if (IsSheetBlocked || ViewModel is not { ActiveSheet: not null } vm || SheetView?.TryFinishEditing() == false) return;
         try {
-            if (!saveAs && !string.IsNullOrEmpty(vm.WorkbookFilePath ?? sheet.FilePath)) {
-                vm.SaveCurrentSheetCommand.Execute(null);
-            }
-            else if (await (vm.Dialogs ?? this).PickSavePathAsync(sheet) is { } path) {
-                vm.SaveData(path);
-            }
+            var path = saveAs ? null : vm.WorkbookFilePath;
+            path ??= await (vm.Dialogs ?? this).PickSavePathAsync();
+            if (path != null) vm.SaveWorkbook(path);
         }
         catch (Exception ex) {
-            ShowSaveError(ex);
+            ShowFileError("Couldn't save the file", ex, "The spreadsheet couldn't be written. Try a different name or location.");
         }
     }
 
-    public async Task<string?> PickSavePathAsync(SheetViewModel sheet) {
+    public async Task<string?> PickSavePathAsync() {
         var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions {
             Title = "Save Spreadsheet",
             DefaultExtension = "json",
-            SuggestedFileName = Path.GetFileNameWithoutExtension((DataContext as MainWindowViewModel)?.WorkbookFilePath) ?? sheet.Name,
-            FileTypeChoices = new[] {
-                new FilePickerFileType("JSON Files") { Patterns = new[] { "*.json" } },
-                new FilePickerFileType("Excel Workbook") { Patterns = new[] { "*.xlsx" } }
-            }
+            SuggestedFileName = Path.GetFileNameWithoutExtension(ViewModel?.WorkbookFilePath) ?? "Workbook",
+            FileTypeChoices = [JsonFiles, ExcelFiles]
         });
         return file?.Path.LocalPath;
     }
 
     private void ShowOpenError(Exception ex) =>
         ShowFileError("Couldn't open the file", ex, "The file is damaged or isn't a supported spreadsheet.");
-
-    private void ShowSaveError(Exception ex) =>
-        ShowFileError("Couldn't save the file", ex, "The spreadsheet couldn't be written. Try a different name or location.");
 
     private void ShowFileError(string title, Exception ex, string fallbackMessage) {
         Debug.WriteLine(ex);
@@ -191,50 +163,31 @@ public partial class MainWindow : Window, IUnsavedChangesDialogs {
 
         // The File menu takes focus back while it closes, so wait until it has finished.
         Dispatcher.UIThread.Post(() => {
-            if (FileErrorPopup.IsVisible) {
-                FileErrorOkButton.Focus();
-            }
+            if (FileErrorPopup.IsVisible) FileErrorOkButton.Focus();
         });
     }
 
     private void OnFileErrorOkClick(object? sender, RoutedEventArgs e) {
         FileErrorPopup.IsVisible = false;
-
         // Return to the sheet: the File menu that had focus is already closed.
-        var sheetView = SheetView;
-        (sheetView ?? (InputElement)this).Focus();
+        (SheetView ?? (InputElement)this).Focus();
     }
 
     private void OnInsertFunctionClick(object? sender, RoutedEventArgs e) {
-        if (sender is Control control && control.Tag is string functionName) {
-            if (DataContext is MainWindowViewModel vm && vm.ActiveSheet?.SelectedCell != null) {
-                string formula = $"={functionName.ToUpperInvariant()}()";
-
-                var sheetView = SheetView;
-
-                if (sheetView != null) {
-                    sheetView.StartEditing(formula, caretOffsetFromEnd: 1);
-                }
-            }
+        if (sender is MenuItem { Header: string function }) {
+            SheetView?.StartEditing($"={function}()", caretOffsetFromEnd: 1);
         }
     }
 
     private void OnFontSizeKeyDown(object? sender, KeyEventArgs e) {
-        if (e.Key == Key.Enter) {
-            if (sender is TextBox tb && double.TryParse(tb.Text, NumberStyles.Any, CultureInfo.InvariantCulture, out double val)) {
-                if (DataContext is MainWindowViewModel vm) {
-                    vm.CurrentFontSize = val;
-                    tb.Text = vm.CurrentFontSize.ToString(CultureInfo.InvariantCulture);
-                    e.Handled = true;
-                    this.Focus();
-                }
-            }
-        }
+        if (e.Key != Key.Enter || ViewModel is not { } vm ||
+            !double.TryParse(FontSizeEditor.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out double size)) return;
+
+        vm.CurrentFontSize = size;
+        e.Handled = true;
+        SheetView?.Focus();
     }
 
-    private void OnFontSizeLostFocus(object? sender, RoutedEventArgs e) {
-        if (sender is TextBox tb && DataContext is MainWindowViewModel vm) {
-            tb.Text = vm.CurrentFontSize.ToString(CultureInfo.InvariantCulture);
-        }
-    }
+    private void OnFontSizeLostFocus(object? sender, RoutedEventArgs e) =>
+        FontSizeEditor.Text = ViewModel?.CurrentFontSize.ToString(CultureInfo.InvariantCulture);
 }

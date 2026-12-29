@@ -5,7 +5,6 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
 using Avalonia.Interactivity;
-using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using ClosedXML.Excel;
@@ -20,10 +19,6 @@ public sealed class FileErrorPopupTests : IDisposable {
     private readonly MainWindow _window;
 
     public FileErrorPopupTests() {
-        // The default headless application has no theme, and controls need one to get a template.
-        if (Application.Current!.Styles.Count == 0) {
-            Application.Current.Styles.Add(new FluentTheme());
-        }
         _window = new MainWindow { DataContext = _viewModel, Width = 1000, Height = 600 };
         _window.Show();
         Settle();
@@ -68,7 +63,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     public void FailedSaveFromTheMenuShowsTheErrorAndCanBeRetried() {
         string folder = Path.Combine(_directory, "removed");
         string path = Path.Combine(folder, "book.json");
-        _viewModel.ActiveSheet!.FilePath = path;
+        _viewModel.WorkbookFilePath = path;
 
         ClickSave();
         AssertErrorShown("save", "can't be found");
@@ -85,7 +80,7 @@ public sealed class FileErrorPopupTests : IDisposable {
     public void SavingOverADamagedWorkbookShowsTheErrorAndLeavesItAlone() {
         string path = Path.Combine(_directory, "broken.xlsx");
         File.WriteAllText(path, "not a workbook");
-        _viewModel.ActiveSheet!.FilePath = path;
+        _viewModel.WorkbookFilePath = path;
 
         ClickSave();
         AssertErrorShown("save", "different name or location");
@@ -96,14 +91,14 @@ public sealed class FileErrorPopupTests : IDisposable {
     public void CorruptWorkbookPartsShowFriendlyMessages() {
         string path = Path.Combine(_directory, "corrupt.xlsx");
         WriteCorruptWorkbook(path);
-        Assert.Throws<InvalidDataException>(() => _viewModel.LoadData(path));
+        Assert.Throws<InvalidDataException>(() => _viewModel.LoadWorkbook(path));
 
         Open("corrupt.xlsx", null);
         AssertErrorShown("open", "The file is damaged or isn't a supported spreadsheet.");
         Press(PhysicalKey.Enter);
         AssertDismissed();
 
-        _viewModel.ActiveSheet!.FilePath = path;
+        _viewModel.WorkbookFilePath = path;
         ClickSave();
         AssertErrorShown("save", "The spreadsheet couldn't be written. Try a different name or location.");
     }

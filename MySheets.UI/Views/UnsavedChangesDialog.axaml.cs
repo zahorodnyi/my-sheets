@@ -10,7 +10,7 @@ public partial class UnsavedChangesDialog : Window {
         Opened += (_, _) => (SaveButton.IsDefault ? SaveButton : CancelButton).Focus();
     }
 
-    public UnsavedChangesDialog(string workbookName, string? saveError, string? removedSheet) : this() {
+    public UnsavedChangesDialog(string workbookName, string? removedSheet, string? saveError) : this() {
         Question.Text = $"Do you want to save the changes to \"{workbookName}\"?";
         if (removedSheet != null) {
             Title = "Remove Sheet";

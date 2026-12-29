@@ -166,7 +166,7 @@ public sealed class SheetInteractionTests : IDisposable {
     public void SaveCommitsTheBufferBeforeWriting(bool bar) {
         string path = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
         try {
-            Sheet.FilePath = path;
+            _main.WorkbookFilePath = path;
             if (bar) Bar.Focus();
             else Press(PhysicalKey.F2);
             _window.KeyTextInput("typed value");
@@ -182,8 +182,8 @@ public sealed class SheetInteractionTests : IDisposable {
     }
 
     private sealed class SavePathDialog(string path) : IUnsavedChangesDialogs {
-        public Task<string?> PickSavePathAsync(SheetViewModel sheet) => Task.FromResult<string?>(path);
-        public Task<UnsavedChangesChoice> AskToSaveAsync(SheetViewModel sheet, string? saveError, bool removingSheet) =>
+        public Task<string?> PickSavePathAsync() => Task.FromResult<string?>(path);
+        public Task<UnsavedChangesChoice> AskToSaveAsync(string? removedSheet, string? saveError) =>
             throw new InvalidOperationException("Unexpected close prompt");
     }
 
@@ -192,13 +192,13 @@ public sealed class SheetInteractionTests : IDisposable {
         string original = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
         string copy = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json");
         try {
-            _main.SaveSheet(Sheet, original);
+            _main.SaveWorkbook(original);
             string before = File.ReadAllText(original);
             _main.Dialogs = new SavePathDialog(copy);
             Bar.Focus();
             _window.KeyTextInput("new value");
             Press(PhysicalKey.S, RawInputModifiers.Control | RawInputModifiers.Shift);
-            Assert.Equal(copy, Sheet.FilePath);
+            Assert.Equal(copy, _main.WorkbookFilePath);
             Assert.Contains("new value", File.ReadAllText(copy));
             Assert.Equal(before, File.ReadAllText(original));
             Assert.False(Editor.IsVisible);
@@ -215,7 +215,7 @@ public sealed class SheetInteractionTests : IDisposable {
     public async Task WindowModalsBlockSheetActionsEvenWhenKeysAreSentToTheSheet(bool unsaved) {
         Sheet.SelectedCell!.Expression = "keep";
         Task<UnsavedChangesChoice>? choice = null;
-        if (unsaved) choice = _window.AskToSaveAsync(Sheet, null);
+        if (unsaved) choice = _window.AskToSaveAsync(null, null);
         else _window.OpenFile(Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.json"));
         Settle();
         Assert.False(Handle.IsVisible);

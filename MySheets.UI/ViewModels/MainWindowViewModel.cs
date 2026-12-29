@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
-using System.ComponentModel;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -21,89 +20,45 @@ public partial class MainWindowViewModel : ObservableObject {
     // Every grid cell gets its own view model and controls, about 4 GB in total at this size.
     public const int MaxLoadedCells = 100_000;
 
-    private readonly FileService _fileService;
-    public Workbook Workbook { get; private set; } = new();
+    private readonly FileService _fileService = new();
+    private bool _structureChanged;
+    private bool _isConfirmingClose;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WindowTitle))]
     private string? _workbookFilePath;
 
-    public string WindowTitle => WorkbookFilePath == null ? "MySheets" : $"{Path.GetFileName(WorkbookFilePath)} — MySheets";
-    public bool HasUnsavedChanges => _structureChanged || Sheets.Any(sheet => sheet.HasUnsavedChanges);
-    private bool _structureChanged;
-    private CellViewModel? _observedCell;
-    private bool _isConfirmingClose;
+    [ObservableProperty] private SheetViewModel? _activeSheet;
+    [ObservableProperty] private string _currentTextColor = CellDefaults.TextColor;
+    [ObservableProperty] private string _currentFillColor = CellDefaults.BackgroundColor;
 
+    public Workbook Workbook { get; private set; } = new();
+    public ObservableCollection<SheetViewModel> Sheets { get; } = [];
     public IUnsavedChangesDialogs? Dialogs { get; set; }
 
-    public ObservableCollection<SheetViewModel> Sheets { get; } = new();
-
-    [ObservableProperty]
-    private SheetViewModel? _activeSheet;
+    public string WindowTitle => WorkbookFilePath == null ? "MySheets" : $"{Path.GetFileName(WorkbookFilePath)} — MySheets";
+    public bool HasUnsavedChanges => _structureChanged || Sheets.Any(sheet => sheet.HasUnsavedChanges);
 
     public double CurrentFontSize {
-        get => ActiveSheet?.SelectedCell?.FontSize ?? SheetStyleDefaults.FontSize;
+        get => ActiveSheet?.SelectedCell?.FontSize ?? CellDefaults.FontSize;
         set {
-            if (ActiveSheet != null && double.IsFinite(value) && value > 0) {
-                ActiveSheet.SetFontSizeForSelection(SheetStyleDefaults.NormalizeFontSize(value));
-                OnPropertyChanged();
+            if (double.IsFinite(value) && value > 0) {
+                ActiveSheet?.SetFontSizeForSelection(FontSizeLimits.Normalize(value));
             }
         }
     }
 
-    public List<string> TextColors { get; } = new() {
-        SheetStyleDefaults.TextColor, "#434343", "#666666", "#999999", "#FFFFFF", "#CC0000",
+    public string[] TextColors { get; } = [
+        CellDefaults.TextColor, "#434343", "#666666", "#999999", "#FFFFFF", "#CC0000",
         "#E69138", "#F1C232", "#6AA84F", "#3D85C6", "#073763", "#674EA7"
-    };
+    ];
 
-    public List<string> FillColors { get; } = new() {
+    public string[] FillColors { get; } = [
         "#FFFFFF", "#F3F3F3", "#B7B7B7", "#F4CCCC", "#FCE5CD", "#FFF2CC",
         "#D9EAD3", "#D0E0E3", "#CFE2F3", "#D9D2E9", "#EAD1DC"
-    };
+    ];
 
-    [ObservableProperty]
-    private string _currentTextColor = SheetStyleDefaults.TextColor;
-
-    [ObservableProperty]
-    private string _currentFillColor = SheetStyleDefaults.BackgroundColor;
-
-    public MainWindowViewModel() {
-        _fileService = new FileService();
-        AddNewSheet();
-    }
-
-    partial void OnActiveSheetChanged(SheetViewModel? oldValue, SheetViewModel? newValue) {
-        if (oldValue != null) {
-            oldValue.PropertyChanged -= ActiveSheetPropertyChanged;
-        }
-        if (newValue != null) {
-            newValue.PropertyChanged += ActiveSheetPropertyChanged;
-        }
-        ObserveSelectedCell(newValue?.SelectedCell);
-    }
-
-    private void ActiveSheetPropertyChanged(object? sender, PropertyChangedEventArgs e) {
-        if (e.PropertyName == nameof(SheetViewModel.SelectedCell)) {
-            ObserveSelectedCell(ActiveSheet?.SelectedCell);
-        }
-    }
-
-    private void ObserveSelectedCell(CellViewModel? cell) {
-        if (_observedCell != null) {
-            _observedCell.PropertyChanged -= SelectedCellPropertyChanged;
-        }
-        _observedCell = cell;
-        if (cell != null) {
-            cell.PropertyChanged += SelectedCellPropertyChanged;
-        }
-        OnPropertyChanged(nameof(CurrentFontSize));
-    }
-
-    private void SelectedCellPropertyChanged(object? sender, PropertyChangedEventArgs e) {
-        if (e.PropertyName == nameof(CellViewModel.FontSize)) {
-            OnPropertyChanged(nameof(CurrentFontSize));
-        }
-    }
+    public MainWindowViewModel() => AddNewSheet();
 
     [RelayCommand]
     public void AddNewSheet() {
@@ -129,7 +84,7 @@ public partial class MainWindowViewModel : ObservableObject {
         bool removingSheet = Sheets.Count > 1;
         bool needsConfirmation = removingSheet ? sheet.HasUnsavedChanges : HasUnsavedChanges;
         var choice = needsConfirmation
-            ? await SaveOrDiscardAsync(sheet, removingSheet)
+            ? await SaveOrDiscardAsync(removingSheet ? sheet : null)
             : UnsavedChangesChoice.Discard;
         if (choice == UnsavedChangesChoice.Cancel) return;
 
@@ -148,27 +103,25 @@ public partial class MainWindowViewModel : ObservableObject {
     }
 
     public async Task<bool> ConfirmCloseAllAsync() {
-        if (!HasUnsavedChanges) return true;
-        return await SaveOrDiscardAsync(ActiveSheet ?? Sheets[0]) != UnsavedChangesChoice.Cancel;
+        return !HasUnsavedChanges || await SaveOrDiscardAsync() != UnsavedChangesChoice.Cancel;
     }
 
-    private async Task<UnsavedChangesChoice> SaveOrDiscardAsync(SheetViewModel sheet, bool removingSheet = false) {
+    private async Task<UnsavedChangesChoice> SaveOrDiscardAsync(SheetViewModel? removed = null) {
         if (_isConfirmingClose || Dialogs == null) return UnsavedChangesChoice.Cancel;
 
         _isConfirmingClose = true;
         try {
             string? saveError = null;
             while (true) {
-                var choice = await Dialogs.AskToSaveAsync(sheet, saveError, removingSheet);
+                var choice = await Dialogs.AskToSaveAsync(removed?.Name, saveError);
                 if (choice != UnsavedChangesChoice.Save) return choice;
 
                 try {
-                    var path = WorkbookFilePath ?? sheet.FilePath;
-                    if (string.IsNullOrEmpty(path)) path = await Dialogs.PickSavePathAsync(sheet);
+                    var path = WorkbookFilePath ?? await Dialogs.PickSavePathAsync();
                     if (path == null) return UnsavedChangesChoice.Cancel;
 
                     // Write the intended tabs first. A failed save must leave the sheet and its links intact.
-                    SaveWorkbook(path, removingSheet ? sheet : null);
+                    SaveWorkbook(path, removed);
                     return UnsavedChangesChoice.Save;
                 }
                 catch (Exception ex) {
@@ -182,138 +135,51 @@ public partial class MainWindowViewModel : ObservableObject {
     }
 
     [RelayCommand]
-    private void AddRowToActive() {
-        ActiveSheet?.AddRow();
-    }
+    private void IncreaseFontSize() => CurrentFontSize++;
 
     [RelayCommand]
-    private void RemoveRowFromActive() {
-        ActiveSheet?.RemoveRow();
-    }
-
-    [RelayCommand]
-    private void IncreaseFontSize() {
-        if (ActiveSheet != null) {
-            double current = CurrentFontSize;
-            if (current < SheetStyleDefaults.MaxFontSize) {
-                CurrentFontSize = current + 1;
-            }
-        }
-    }
-
-    [RelayCommand]
-    private void DecreaseFontSize() {
-        if (ActiveSheet != null) {
-            double current = CurrentFontSize;
-            if (current > SheetStyleDefaults.MinFontSize) {
-                CurrentFontSize = current - 1;
-            }
-        }
-    }
+    private void DecreaseFontSize() => CurrentFontSize--;
 
     [RelayCommand]
     private void ApplyNumberFormat(string format) =>
         ActiveSheet?.ApplyToSelection(cell => cell.SetNumberFormat(format));
 
     [RelayCommand]
-    private void IncreaseDecimals() => AdjustDecimals(1);
+    private void IncreaseDecimals() => ActiveSheet?.ApplyToSelection(cell => cell.AdjustDecimals(1));
 
     [RelayCommand]
-    private void DecreaseDecimals() => AdjustDecimals(-1);
-
-    private void AdjustDecimals(int delta) =>
-        ActiveSheet?.ApplyToSelection(cell => cell.AdjustDecimals(delta));
+    private void DecreaseDecimals() => ActiveSheet?.ApplyToSelection(cell => cell.AdjustDecimals(-1));
 
     [RelayCommand]
-    private void ToggleBold() => ActiveSheet?.ToggleBold();
-
-    [RelayCommand]
-    private void ToggleItalic() => ActiveSheet?.ToggleItalic();
-
-    [RelayCommand]
-    private void ApplyTextColor(string? colorHex) {
-        if (colorHex != null) {
-            CurrentTextColor = colorHex;
-        }
-
-        ActiveSheet?.ApplyToSelection(cell => {
-            cell.SetTextColor(CurrentTextColor);
-        });
+    private void ApplyTextColor(string color) {
+        CurrentTextColor = color;
+        ActiveSheet?.ApplyToSelection(cell => cell.SetTextColor(color));
     }
 
     [RelayCommand]
-    private void ResetTextColor() {
-        CurrentTextColor = SheetStyleDefaults.TextColor;
-        ActiveSheet?.ApplyToSelection(cell => {
-            cell.SetTextColor(SheetStyleDefaults.TextColor);
-        });
+    private void ApplyFillColor(string color) {
+        CurrentFillColor = color;
+        ActiveSheet?.ApplyToSelection(cell => cell.SetBackgroundColor(color));
     }
 
     [RelayCommand]
-    private void ApplyFillColor(string? colorHex) {
-        if (colorHex != null) {
-            CurrentFillColor = colorHex;
-        }
+    private void SetAlignment(HorizontalAlignment alignment) =>
+        ActiveSheet?.ApplyToSelection(cell => cell.CellAlignment = alignment);
 
-        ActiveSheet?.ApplyToSelection(cell => {
-            cell.SetBackgroundColor(CurrentFillColor);
-        });
-    }
-
-    [RelayCommand]
-    private void ResetFillColor() {
-        CurrentFillColor = SheetStyleDefaults.BackgroundColor;
-        ActiveSheet?.ApplyToSelection(cell => {
-            cell.SetBackgroundColor(SheetStyleDefaults.BackgroundColor);
-        });
-    }
-
-    [RelayCommand]
-    private void ApplyBorder(string type) {
-        ActiveSheet?.ApplyBorderSelection(type);
-    }
-
-    [RelayCommand]
-    private void SetAlignment(string alignmentStr) {
-        if (Enum.TryParse<HorizontalAlignment>(alignmentStr, true, out var align)) {
-            ActiveSheet?.ApplyToSelection(cell => {
-                cell.CellAlignment = align;
-            });
-        }
-    }
-
-    [RelayCommand]
-    public void SaveCurrentSheet() {
-        if ((WorkbookFilePath ?? ActiveSheet?.FilePath) is { Length: > 0 } path) {
-            SaveData(path);
-        }
-    }
-
-    public void SaveData(string path) => SaveWorkbook(path, null);
-
-    private void SaveWorkbook(string path, SheetViewModel? excluded) {
-        if (Sheets.Count == 0) return;
+    public void SaveWorkbook(string path, SheetViewModel? excluded = null) {
         var tabs = Sheets.Where(sheet => sheet != excluded);
         _fileService.SaveWorkbook(path, tabs.Select(sheet => new SheetData(
             sheet.Name, sheet.Worksheet.Cells,
-            Enumerable.Range(0, sheet.Rows.Count).ToDictionary(i => i, i => sheet.Rows[i].Height),
-            Enumerable.Range(0, sheet.ColumnHeaders.Count).ToDictionary(i => i, i => sheet.ColumnHeaders[i].Width))),
-            updateExisting: path == (WorkbookFilePath ?? ActiveSheet?.FilePath));
+            sheet.Rows.Select((row, index) => (index, row.Height)).ToDictionary(),
+            sheet.ColumnHeaders.Select((column, index) => (index, column.Width)).ToDictionary())),
+            updateExisting: path == WorkbookFilePath);
 
         WorkbookFilePath = path;
         _structureChanged = false;
-        foreach (var sheet in tabs) {
-            sheet.FilePath = path;
-            sheet.HasUnsavedChanges = false;
-        }
+        foreach (var sheet in tabs) sheet.HasUnsavedChanges = false;
     }
 
-    public void SaveSheet(SheetViewModel sheet, string path) {
-        if (!Sheets.Contains(sheet)) throw new ArgumentException("This sheet is no longer open.");
-        SaveData(path);
-    }
-
-    public void LoadData(string path) {
+    public void LoadWorkbook(string path) {
         var data = _fileService.LoadWorkbook(path);
         if (data.Sheets.Count == 0) throw new InvalidDataException("Empty workbook.");
 
@@ -323,12 +189,12 @@ public partial class MainWindowViewModel : ObservableObject {
         foreach (var dto in data.Sheets) {
             dto.Cells.RemoveAll(cell => cell.Row < 0 || cell.Col < 0);
             var (rows, cols) = GridSize(dto);
-            if (rows > remaining / cols) {
+            remaining -= rows * cols;
+            if (remaining < 0) {
                 throw new SheetTooLargeException(
                     $"This workbook is too large to open. MySheets can open up to {MaxLoadedCells:N0} cells across all sheets. " +
                     "Clear any content or formatting far from your data, then try again.");
             }
-            remaining -= rows * cols;
             string? name = dto.SheetName;
             if (name == null && data.Sheets.Count == 1) {
                 string fileName = Path.GetFileNameWithoutExtension(path);
@@ -337,7 +203,7 @@ public partial class MainWindowViewModel : ObservableObject {
             workbook.AddSheet(name);
         }
 
-        var loaded = workbook.Sheets.Zip(data.Sheets, (worksheet, dto) => LoadSheet(worksheet, dto, path)).ToList();
+        var loaded = workbook.Sheets.Zip(data.Sheets, LoadSheet).ToList();
         ActiveSheet = null;
         Sheets.Clear();
         Workbook = workbook;
@@ -353,44 +219,38 @@ public partial class MainWindowViewModel : ObservableObject {
         return (Math.Max(lastRow + 1L, SheetViewModel.DefaultRows), Math.Max(lastCol + 1L, SheetViewModel.DefaultColumns));
     }
 
-    private static SheetViewModel LoadSheet(Worksheet worksheet, SheetDto sheetDto, string path) {
-        var newSheet = new SheetViewModel(worksheet);
-        var (rows, cols) = GridSize(sheetDto);
-        newSheet.EnsureGridSize((int)rows, (int)cols);
+    private static SheetViewModel LoadSheet(Worksheet worksheet, SheetDto dto) {
+        var sheet = new SheetViewModel(worksheet);
+        var (rows, cols) = GridSize(dto);
+        sheet.EnsureGridSize((int)rows, (int)cols);
 
-        foreach (var cellDto in sheetDto.Cells) {
-            var cell = newSheet.Worksheet.GetCell(cellDto.Row, cellDto.Col);
+        foreach (var cellDto in dto.Cells) {
+            worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression ?? string.Empty);
 
-            newSheet.Worksheet.SetCell(cellDto.Row, cellDto.Col, cellDto.Expression ?? string.Empty);
-
-            if (cellDto.NumberFormat is { Length: > 0 } format) {
-                cell.NumberFormat = format;
-            }
-            cell.FontSize = SheetStyleDefaults.NormalizeFontSize(cellDto.FontSize);
+            var cell = worksheet.GetCell(cellDto.Row, cellDto.Col);
+            if (cellDto.NumberFormat is { Length: > 0 } format) cell.NumberFormat = format;
+            cell.FontSize = FontSizeLimits.Normalize(cellDto.FontSize);
             cell.IsBold = cellDto.IsBold;
             cell.IsItalic = cellDto.IsItalic;
-            cell.TextColor = cellDto.TextColor ?? SheetStyleDefaults.TextColor;
-            cell.BackgroundColor = cellDto.BackgroundColor ?? SheetStyleDefaults.BackgroundColor;
-            cell.BorderThickness = cellDto.BorderThickness ?? SheetStyleDefaults.BorderThickness;
-            cell.TextAlignment = cellDto.TextAlignment ?? "Left";
+            cell.TextColor = cellDto.TextColor ?? CellDefaults.TextColor;
+            cell.BackgroundColor = cellDto.BackgroundColor ?? CellDefaults.BackgroundColor;
+            cell.BorderThickness = cellDto.BorderThickness ?? CellDefaults.BorderThickness;
+            cell.TextAlignment = cellDto.TextAlignment ?? CellDefaults.TextAlignment;
         }
 
-        foreach (var kvp in sheetDto.RowHeights) {
-            if (kvp.Key >= 0 && double.IsFinite(kvp.Value) && kvp.Value > 0) {
-                var row = newSheet.Rows[kvp.Key];
-                row.Height = kvp.Value;
-                row.IsHeightManual = Math.Abs(kvp.Value - row.AutoHeight) > 0.01;
-            }
+        foreach (var (index, height) in dto.RowHeights.Where(IsValidSize)) {
+            var row = sheet.Rows[index];
+            row.Height = height;
+            row.IsHeightManual = Math.Abs(height - row.AutoHeight) > 0.01;
+        }
+        foreach (var (index, width) in dto.ColumnWidths.Where(IsValidSize)) {
+            sheet.ColumnHeaders[index].Width = width;
         }
 
-        foreach (var kvp in sheetDto.ColumnWidths) {
-            if (kvp.Key >= 0 && double.IsFinite(kvp.Value) && kvp.Value > 0) {
-                newSheet.ColumnHeaders[kvp.Key].Width = kvp.Value;
-            }
-        }
+        sheet.HasUnsavedChanges = false;
+        return sheet;
 
-        newSheet.FilePath = path;
-        newSheet.HasUnsavedChanges = false;
-        return newSheet;
+        static bool IsValidSize(KeyValuePair<int, double> size) =>
+            size.Key >= 0 && double.IsFinite(size.Value) && size.Value > 0;
     }
 }

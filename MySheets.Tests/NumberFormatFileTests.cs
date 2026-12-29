@@ -23,7 +23,7 @@ public class NumberFormatFileTests {
             ];
             new FileService().SaveWorkbook(path, [new("Data", cells, new(), new())], updateExisting: false);
             var window = new MainWindowViewModel();
-            window.LoadData(path);
+            window.LoadWorkbook(path);
             var sheet = window.ActiveSheet!;
             foreach (var cell in cells) {
                 var loaded = sheet.Worksheet.GetCell(cell.Row, cell.Col);
@@ -76,12 +76,12 @@ public class NumberFormatFileTests {
             }
 
             var window = new MainWindowViewModel();
-            window.LoadData(path);
+            window.LoadWorkbook(path);
             var cell = window.ActiveSheet!.Rows[0].Cells[0];
             Assert.Equal("yyyy-mm-dd", cell.NumberFormat);
             cell.Expression = "5";
-            window.SaveData(path);
-            window.LoadData(path);
+            window.SaveWorkbook(path);
+            window.LoadWorkbook(path);
             var saved = window.ActiveSheet!.Worksheet.GetCell(0, 0);
             Assert.Equal(CellType.Number, saved.Type);
             Assert.Equal("5", saved.Expression);
@@ -106,13 +106,13 @@ public class NumberFormatFileTests {
                 workbook.SaveAs(path);
             }
             var window = new MainWindowViewModel();
-            window.LoadData(path);
+            window.LoadWorkbook(path);
             var model = window.ActiveSheet!.Worksheet;
             Assert.Equal("0.00%", model.GetCell(0, 0).NumberFormat);
             model.GetCell(0, 0).NumberFormat = "0.0%";
             model.GetCell(0, 1).NumberFormat = CellDefaults.NumberFormat;
             model.GetCell(0, 2).NumberFormat = CellDefaults.NumberFormat;
-            window.SaveData(path);
+            window.SaveWorkbook(path);
 
             using var saved = new XLWorkbook(path);
             var data = saved.Worksheet("Data");
@@ -131,9 +131,9 @@ public class NumberFormatFileTests {
         try {
             File.WriteAllText(path, """[{"Row":0,"Col":0,"Expression":"3.5"}]""");
             var window = new MainWindowViewModel();
-            window.LoadData(path);
+            window.LoadWorkbook(path);
             Assert.Equal("General", window.ActiveSheet!.Worksheet.GetCell(0, 0).NumberFormat);
-            window.SaveData(path);
+            window.SaveWorkbook(path);
             Assert.DoesNotContain("NumberFormat", File.ReadAllText(path));
         }
         finally {
