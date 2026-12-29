@@ -181,7 +181,7 @@ public partial class SheetViewModel : ObservableObject {
     public void ApplyStyleToSelection(Action<CellViewModel> applyAction) => ApplyToSelection(applyAction);
 
     private void ApplyToSelection(Action<CellViewModel> apply) {
-        if (!IsInGrid(_anchorRow, _anchorCol)) {
+        if (!HasSelection) {
             return;
         }
         var range = Selection;
@@ -387,7 +387,7 @@ public partial class SheetViewModel : ObservableObject {
         return Worksheet.IsFormulaValid(formula);
     }
 
-    private bool HasSelection => SelectedCell != null && IsInGrid(_anchorRow, _anchorCol);
+    private bool HasSelection => SelectedCell != null;
 
     public string CopySelection() => HasSelection ? SheetClipboard.Copy(this, Selection) : string.Empty;
 
