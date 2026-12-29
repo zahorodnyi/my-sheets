@@ -161,7 +161,7 @@ public class SheetBorderLayoutTests {
     public void ClearBordersAndUndoRedoNotifyAndUpdateGeometry() {
         var sheet = new SheetViewModel("UndoRedo");
         int notifications = 0;
-        sheet.BordersChanged += () => notifications++;
+        sheet.GridChanged += () => notifications++;
 
         SelectRange(sheet, 1, 1, 2, 2);
         sheet.ApplyBorderSelection("All");
@@ -214,8 +214,9 @@ public class SheetBorderLayoutTests {
         var defaultSheet = new SheetViewModel("Scale125");
         SelectRange(defaultSheet, 1, 1, 1, 1);
         defaultSheet.ApplyBorderSelection("All");
+        defaultSheet.LayoutScale = 1.25;
 
-        var rects125 = SheetBorderLayout.ComputeBorderRects(defaultSheet, 1.25);
+        var rects125 = SheetBorderLayout.ComputeBorderRects(defaultSheet);
         Assert.Equal(4, rects125.Count);
         AssertRectClose(new Rect(119.2, 24.8, 120.8, 0.8), rects125[0]);
         AssertRectClose(new Rect(120.0, 50.4, 120.0, 0.8), rects125[1]);
@@ -229,7 +230,7 @@ public class SheetBorderLayoutTests {
         SelectRange(fontSheet, 2, 1, 2, 1);
         fontSheet.ApplyBorderSelection("All");
 
-        var fontRects = SheetBorderLayout.ComputeBorderRects(fontSheet, 1.0);
+        var fontRects = SheetBorderLayout.ComputeBorderRects(fontSheet);
         Assert.Equal(
             [
                 new Rect(119, 51, 121, 1), // top at 2 * 26 - 1 = 51
@@ -238,10 +239,6 @@ public class SheetBorderLayoutTests {
                 new Rect(239, 52, 1, 26)
             ],
             fontRects);
-
-        // Non-finite scale falls back cleanly to unrounded coordinates.
-        var infiniteScaleRects = SheetBorderLayout.ComputeBorderRects(defaultSheet, double.PositiveInfinity);
-        Assert.Equal(SheetBorderLayout.ComputeBorderRects(defaultSheet), infiniteScaleRects);
     }
 
     private static void AssertRectClose(Rect expected, Rect actual) {

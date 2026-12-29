@@ -1,3 +1,4 @@
+using System.Reflection;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -249,11 +250,11 @@ public sealed class SheetInteractionTests : IDisposable {
 
     [AvaloniaFact]
     public void HandleTracksSelectionResizeHistoryAndEditing() {
+        Point HandleCenter() => Handle.TranslatePoint(new Point(4, 4), View.FindControl<Canvas>("OverlayCanvas")!)!.Value;
         void CheckPosition() {
             Settle();
             Assert.True(Handle.IsVisible);
-            Assert.Equal(Sheet.SelectionX + Sheet.SelectionWidth, Canvas.GetLeft(Handle) + 4);
-            Assert.Equal(Sheet.SelectionY + Sheet.SelectionHeight, Canvas.GetTop(Handle) + 4);
+            Assert.Equal(Sheet.SelectionBounds.BottomRight, HandleCenter());
         }
         CheckPosition();
         Sheet.StartSelection(1, 1);
@@ -261,8 +262,7 @@ public sealed class SheetInteractionTests : IDisposable {
         Sheet.ColumnHeaders[0].Width = 160;
         Sheet.Rows[0].Height = 40;
         CheckPosition();
-        Assert.Equal(400, Canvas.GetLeft(Handle) + 4);
-        Assert.Equal(90, Canvas.GetTop(Handle) + 4);
+        Assert.Equal(new Point(400, 90), HandleCenter());
         Sheet.SetFontSizeForSelection(30);
         CheckPosition();
         Sheet.Undo();
@@ -274,8 +274,49 @@ public sealed class SheetInteractionTests : IDisposable {
         Assert.False(Handle.IsVisible);
         Press(PhysicalKey.Escape);
         CheckPosition();
-        Sheet.IsSelectionVisible = false;
+        while (Sheet.Rows.Count > 0) Sheet.RemoveRow();
         Assert.False(Handle.IsVisible);
+    }
+
+    [AvaloniaTheory]
+    [InlineData(1, 18)]
+    [InlineData(1.25, 12)]
+    [InlineData(1.5, 12)]
+    public void ClicksSelectionAndEditorMatchTheCellsAtFractionalSizes(double scaling, double fontSize) {
+        SetRenderScaling(scaling);
+        Sheet.UpdateSelection(13, 0);
+        Sheet.SetFontSizeForSelection(fontSize);
+        Sheet.ColumnHeaders[0].Width = 90.3;
+        Settle();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var panel = View.FindControl<Panel>("CellPanel")!;
+        var cell = Sheet.Rows[13].Cells[1];
+        var control = View.GetVisualDescendants().OfType<TextBlock>().Single(text => text.DataContext == cell).GetVisualParent()!;
+        var bounds = new Rect(control.TranslatePoint(default, panel)!.Value, control.Bounds.Size);
+
+        var point = panel.TranslatePoint(bounds.TopLeft + new Point(1, 1), _window)!.Value;
+        _window.MouseDown(point, MouseButton.Left);
+        _window.MouseUp(point, MouseButton.Left);
+        Settle();
+        Assert.Same(cell, Sheet.SelectedCell);
+        AssertClose(bounds, Sheet.SelectionBounds);
+        Press(PhysicalKey.F2);
+        AssertClose(bounds, Editor.Bounds);
+
+        static void AssertClose(Rect expected, Rect actual) {
+            Assert.Equal(expected.X, actual.X, 3);
+            Assert.Equal(expected.Y, actual.Y, 3);
+            Assert.Equal(expected.Width, actual.Width, 3);
+            Assert.Equal(expected.Height, actual.Height, 3);
+        }
+    }
+
+    // The headless platform has no public way to change the scaling of a window.
+    private void SetRenderScaling(double scaling) {
+        var platform = _window.PlatformImpl!;
+        var type = platform.GetType();
+        type.GetField("<RenderScaling>k__BackingField", BindingFlags.Instance | BindingFlags.NonPublic)!.SetValue(platform, scaling);
+        ((Action<double>)type.GetProperty("ScalingChanged")!.GetValue(platform)!)(scaling);
     }
 
     [AvaloniaTheory]

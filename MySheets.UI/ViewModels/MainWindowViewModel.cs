@@ -213,7 +213,7 @@ public partial class MainWindowViewModel : ObservableObject {
 
     [RelayCommand]
     private void ApplyNumberFormat(string format) =>
-        ActiveSheet?.ApplyStyleToSelection(cell => cell.SetNumberFormat(format));
+        ActiveSheet?.ApplyToSelection(cell => cell.SetNumberFormat(format));
 
     [RelayCommand]
     private void IncreaseDecimals() => AdjustDecimals(1);
@@ -222,7 +222,7 @@ public partial class MainWindowViewModel : ObservableObject {
     private void DecreaseDecimals() => AdjustDecimals(-1);
 
     private void AdjustDecimals(int delta) =>
-        ActiveSheet?.ApplyStyleToSelection(cell => cell.AdjustDecimals(delta));
+        ActiveSheet?.ApplyToSelection(cell => cell.AdjustDecimals(delta));
 
     [RelayCommand]
     private void ToggleBold() => ActiveSheet?.ToggleBold();
@@ -236,7 +236,7 @@ public partial class MainWindowViewModel : ObservableObject {
             CurrentTextColor = colorHex;
         }
 
-        ActiveSheet?.ApplyStyleToSelection(cell => {
+        ActiveSheet?.ApplyToSelection(cell => {
             cell.SetTextColor(CurrentTextColor);
         });
     }
@@ -244,7 +244,7 @@ public partial class MainWindowViewModel : ObservableObject {
     [RelayCommand]
     private void ResetTextColor() {
         CurrentTextColor = SheetStyleDefaults.TextColor;
-        ActiveSheet?.ApplyStyleToSelection(cell => {
+        ActiveSheet?.ApplyToSelection(cell => {
             cell.SetTextColor(SheetStyleDefaults.TextColor);
         });
     }
@@ -255,7 +255,7 @@ public partial class MainWindowViewModel : ObservableObject {
             CurrentFillColor = colorHex;
         }
 
-        ActiveSheet?.ApplyStyleToSelection(cell => {
+        ActiveSheet?.ApplyToSelection(cell => {
             cell.SetBackgroundColor(CurrentFillColor);
         });
     }
@@ -263,7 +263,7 @@ public partial class MainWindowViewModel : ObservableObject {
     [RelayCommand]
     private void ResetFillColor() {
         CurrentFillColor = SheetStyleDefaults.BackgroundColor;
-        ActiveSheet?.ApplyStyleToSelection(cell => {
+        ActiveSheet?.ApplyToSelection(cell => {
             cell.SetBackgroundColor(SheetStyleDefaults.BackgroundColor);
         });
     }
@@ -276,7 +276,7 @@ public partial class MainWindowViewModel : ObservableObject {
     [RelayCommand]
     private void SetAlignment(string alignmentStr) {
         if (Enum.TryParse<HorizontalAlignment>(alignmentStr, true, out var align)) {
-            ActiveSheet?.ApplyStyleToSelection(cell => {
+            ActiveSheet?.ApplyToSelection(cell => {
                 cell.CellAlignment = align;
             });
         }

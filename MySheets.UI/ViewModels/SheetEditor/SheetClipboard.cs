@@ -2,6 +2,7 @@ using System;
 using System.Linq;
 using Avalonia.Layout;
 using MySheets.Core.Common;
+using MySheets.Core.Domain;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
@@ -9,13 +10,13 @@ internal sealed record InternalClipboardData(string Tsv, CellSnapshot[][] Cells,
 
 internal sealed record CellSnapshot {
     public string Expression { get; init; } = string.Empty;
-    public string NumberFormat { get; init; } = SheetStyleDefaults.NumberFormat;
-    public string BackgroundColor { get; init; } = SheetStyleDefaults.BackgroundColor;
-    public string TextColor { get; init; } = SheetStyleDefaults.TextColor;
+    public string NumberFormat { get; init; } = CellDefaults.NumberFormat;
+    public string BackgroundColor { get; init; } = CellDefaults.BackgroundColor;
+    public string TextColor { get; init; } = CellDefaults.TextColor;
     public bool IsBold { get; init; }
     public bool IsItalic { get; init; }
-    public double FontSize { get; init; } = SheetStyleDefaults.FontSize;
-    public string BorderThickness { get; init; } = SheetStyleDefaults.BorderThickness;
+    public double FontSize { get; init; } = CellDefaults.FontSize;
+    public string BorderThickness { get; init; } = CellDefaults.BorderThickness;
     public HorizontalAlignment Alignment { get; init; } = HorizontalAlignment.Left;
 
     public static CellSnapshot From(CellViewModel cell) => new() {
@@ -67,7 +68,7 @@ internal static class SheetClipboard {
         int colDelta = startCol - data.Source.StartCol;
         var target = new SelectionRange(startRow, Math.Min(data.Source.EndRow + rowDelta, sheet.Rows.Count - 1),
             startCol, Math.Min(data.Source.EndCol + colDelta, sheet.ColumnHeaders.Count - 1));
-        sheet.ApplyCells(target, cell => {
+        sheet.ApplyAndFitRows(target, cell => {
             var item = data.Cells[cell.Row - startRow][cell.Col - startCol];
             item.Apply(cell, data.IsCut ? item.Expression :
                 CellReferenceUtility.ShiftFormulaReferences(item.Expression, rowDelta, colDelta));
@@ -83,11 +84,13 @@ internal static class SheetClipboard {
 
         var lines = text.Split('\n').Take(sheet.Rows.Count - startRow)
             .Select(line => line.Split('\t').Take(sheet.ColumnHeaders.Count - startCol).ToArray()).ToArray();
-        for (int r = 0; r < lines.Length; r++) {
-            for (int c = 0; c < lines[r].Length; c++) {
-                sheet.Rows[startRow + r].Cells[startCol + c].Expression = lines[r][c].Trim();
+        sheet.History.Group(() => {
+            for (int r = 0; r < lines.Length; r++) {
+                for (int c = 0; c < lines[r].Length; c++) {
+                    sheet.Rows[startRow + r].Cells[startCol + c].Expression = lines[r][c].Trim();
+                }
             }
-        }
+        });
         sheet.Select(new SelectionRange(startRow, startRow + lines.Length - 1,
             startCol, startCol + lines.Max(line => line.Length) - 1));
     }

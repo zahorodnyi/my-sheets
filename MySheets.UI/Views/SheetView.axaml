@@ -11,13 +11,6 @@
              PointerReleased="OnPointerReleased"
              PointerMoved="OnPointerMoved">
 
-    <UserControl.KeyBindings>
-        <KeyBinding Gesture="Ctrl+Z" Command="{Binding UndoCommand}"/>
-        <KeyBinding Gesture="Cmd+Z" Command="{Binding UndoCommand}"/>
-        <KeyBinding Gesture="Ctrl+Y" Command="{Binding RedoCommand}"/>
-        <KeyBinding Gesture="Cmd+Y" Command="{Binding RedoCommand}"/>
-    </UserControl.KeyBindings>
-
     <UserControl.Styles>
         <Style Selector="Border.header">
             <Setter Property="Background" Value="#F8F9FA"/>
@@ -29,13 +22,7 @@
         </Style>
     </UserControl.Styles>
 
-    <Grid>
-        <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="40"/> <ColumnDefinition Width="*"/> <ColumnDefinition Width="Auto"/>
-        </Grid.ColumnDefinitions>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="25"/> <RowDefinition Height="*"/>
-        </Grid.RowDefinitions>
+    <Grid ColumnDefinitions="40,*,Auto" RowDefinitions="25,*">
 
         <Border Grid.Row="0" Grid.Column="0" Background="#F8F9FA" BorderBrush="#C0C0C0" BorderThickness="0,0,1,1" ZIndex="10"/>
 
@@ -50,7 +37,7 @@
                             <Border Classes="header" Classes.active="{Binding IsActive}" BorderBrush="#C0C0C0" BorderThickness="0,0,1,1">
                                 <TextBlock Text="{Binding Header}" HorizontalAlignment="Center" VerticalAlignment="Center" FontWeight="SemiBold" Foreground="#333333"/>
                             </Border>
-                            <Border Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWestEast" Tag="{Binding}" PointerPressed="OnColumnHeaderPressed"/>
+                            <Border Width="5" HorizontalAlignment="Right" Background="Transparent" Cursor="SizeWestEast" PointerPressed="OnHeaderEdgePressed"/>
                         </Panel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -66,16 +53,13 @@
 
         <ScrollViewer Grid.Row="1" Grid.Column="0" x:Name="RowHeaderScrollViewer" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Hidden">
             <ItemsControl ItemsSource="{Binding Rows}">
-                <ItemsControl.ItemsPanel>
-                    <ItemsPanelTemplate><StackPanel Orientation="Vertical"/></ItemsPanelTemplate>
-                </ItemsControl.ItemsPanel>
                 <ItemsControl.ItemTemplate>
                     <DataTemplate x:DataType="sheetEditor:RowViewModel">
                         <Panel Height="{Binding Height}">
                             <Border Classes="header" Classes.active="{Binding IsActive}" BorderBrush="#C0C0C0" BorderThickness="0,0,1,1">
                                 <TextBlock Text="{Binding Header}" HorizontalAlignment="Center" VerticalAlignment="Center" Foreground="#333333" FontSize="12"/>
                             </Border>
-                            <Border Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNorthSouth" Tag="{Binding}" PointerPressed="OnRowHeaderPressed"/>
+                            <Border Height="5" VerticalAlignment="Bottom" Background="Transparent" Cursor="SizeNorthSouth" PointerPressed="OnHeaderEdgePressed"/>
                         </Panel>
                     </DataTemplate>
                 </ItemsControl.ItemTemplate>
@@ -83,11 +67,8 @@
         </ScrollViewer>
 
         <ScrollViewer Grid.Row="1" Grid.Column="1" x:Name="MainScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-            <Panel x:Name="CellPanel" Background="Transparent" Focusable="True">
+            <Panel x:Name="CellPanel" Background="Transparent">
                 <ItemsControl ItemsSource="{Binding Rows}">
-                    <ItemsControl.ItemsPanel>
-                        <ItemsPanelTemplate><StackPanel Orientation="Vertical"/></ItemsPanelTemplate>
-                    </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="sheetEditor:RowViewModel">
                             <ItemsControl ItemsSource="{Binding Cells}" Height="{Binding Height}">
@@ -100,18 +81,14 @@
                                             <Border BorderBrush="#D0D0D0"
                                                     BorderThickness="0,0,1,1"
                                                     Background="{Binding Background}"/>
-
-                                            <Panel ClipToBounds="False">
-                                                <TextBlock Text="{Binding Value}"
-                                                           Foreground="{Binding Foreground}"
-                                                           FontSize="{Binding FontSize}"
-                                                           FontWeight="{Binding FontWeight}"
-                                                           FontStyle="{Binding FontStyle}"
-                                                           VerticalAlignment="Center"
-                                                           HorizontalAlignment="{Binding CellAlignment}"
-                                                           Padding="0,0,5,0"
-                                                           Margin="9,0,0,0"/>
-                                            </Panel>
+                                            <TextBlock Text="{Binding Value}"
+                                                       Foreground="{Binding Foreground}"
+                                                       FontSize="{Binding FontSize}"
+                                                       FontWeight="{Binding FontWeight}"
+                                                       FontStyle="{Binding FontStyle}"
+                                                       VerticalAlignment="Center"
+                                                       HorizontalAlignment="{Binding CellAlignment}"
+                                                       Margin="9,0,5,0"/>
                                         </Panel>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -120,35 +97,35 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
 
-                <views:SheetBorderLayer Sheet="{Binding}" IsHitTestVisible="False"/>
+                <views:SheetBorderLayer x:Name="BorderLayer" IsHitTestVisible="False"/>
 
                 <Canvas x:Name="OverlayCanvas">
-
                     <Border BorderBrush="#1A73E8" BorderThickness="1" Background="#201A73E8"
-                            IsVisible="{Binding IsSelectionVisible}"
-                            IsHitTestVisible="False"
-                            Canvas.Left="{Binding SelectionX}"
-                            Canvas.Top="{Binding SelectionY}"
-                            Width="{Binding SelectionWidth}"
-                            Height="{Binding SelectionHeight}"/>
+                            IsVisible="{Binding HasSelection}" IsHitTestVisible="False"
+                            Canvas.Left="{Binding SelectionBounds.X}" Canvas.Top="{Binding SelectionBounds.Y}"
+                            Width="{Binding SelectionBounds.Width}" Height="{Binding SelectionBounds.Height}"/>
 
-                    <Rectangle Stroke="#F29900" StrokeThickness="2" Fill="Transparent" RadiusX="2" RadiusY="2"
-                                IsVisible="{Binding IsRefSelectionVisible}" IsHitTestVisible="False" StrokeDashArray="4,2"
-                                Canvas.Left="{Binding RefSelectionX}" Canvas.Top="{Binding RefSelectionY}"
-                                Width="{Binding RefSelectionWidth}" Height="{Binding RefSelectionHeight}"/>
+                    <Rectangle Stroke="#F29900" StrokeThickness="2" RadiusX="2" RadiusY="2" StrokeDashArray="4,2"
+                               IsVisible="{Binding IsRefSelectionVisible}" IsHitTestVisible="False"
+                               Canvas.Left="{Binding RefSelectionBounds.X}" Canvas.Top="{Binding RefSelectionBounds.Y}"
+                               Width="{Binding RefSelectionBounds.Width}" Height="{Binding RefSelectionBounds.Height}"/>
 
-                    <Border x:Name="ActiveCellBorder"
-                            BorderBrush="#1A73E8" BorderThickness="2" Background="Transparent"
-                            IsHitTestVisible="False" IsVisible="False"/>
+                    <Border x:Name="ActiveCellBorder" BorderBrush="#1A73E8" BorderThickness="2"
+                            IsVisible="{Binding HasSelection}" IsHitTestVisible="False"
+                            Canvas.Left="{Binding ActiveCellBounds.X}" Canvas.Top="{Binding ActiveCellBounds.Y}"
+                            Width="{Binding ActiveCellBounds.Width}" Height="{Binding ActiveCellBounds.Height}"/>
 
                     <Rectangle x:Name="FillPreview" IsVisible="False" IsHitTestVisible="False"
                                Stroke="#1A73E8" StrokeThickness="2" StrokeDashArray="4,2"/>
-                    <Border x:Name="FillHandle" Width="8" Height="8" IsVisible="False"
+                    <!-- The margin centers the handle on the corner of the selection. -->
+                    <Border x:Name="FillHandle" Width="8" Height="8" Margin="-4" IsVisible="False"
+                            Canvas.Left="{Binding SelectionBounds.Right}" Canvas.Top="{Binding SelectionBounds.Bottom}"
                             Background="#1A73E8" BorderBrush="White" BorderThickness="1" Cursor="Cross"/>
 
                     <TextBox x:Name="FloatingEditor" IsVisible="False" Background="White" BorderThickness="0" MinHeight="0"
                              Padding="9,0,0,0" CornerRadius="0" FontSize="12" VerticalContentAlignment="Center"
-                             HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                             Canvas.Left="{Binding ActiveCellBounds.X}" Canvas.Top="{Binding ActiveCellBounds.Y}"
+                             Width="{Binding ActiveCellBounds.Width}" Height="{Binding ActiveCellBounds.Height}"/>
                 </Canvas>
             </Panel>
         </ScrollViewer>

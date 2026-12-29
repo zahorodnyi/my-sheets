@@ -27,7 +27,7 @@ public class RowHeightTests {
                 Assert.Equal(fontSize, row.Cells[0].FontSize);
                 Assert.Equal(height, row.Height);
             });
-            Assert.Equal(2 * height, sheet.SelectionHeight);
+            Assert.Equal(2 * height, sheet.SelectionBounds.Height);
         }
     }
 
@@ -36,13 +36,13 @@ public class RowHeightTests {
         var sheet = new SheetViewModel("Sheet");
         SetFontSize(sheet, 0, 0, 30);
         sheet.StartSelection(1, 0);
-        Assert.Equal(HeightFor(30), sheet.SelectionY);
+        Assert.Equal(HeightFor(30), sheet.SelectionBounds.Y);
 
         sheet.Undo();
-        Assert.Equal(DefaultHeight, sheet.SelectionY);
+        Assert.Equal(DefaultHeight, sheet.SelectionBounds.Y);
 
         sheet.Redo();
-        Assert.Equal(HeightFor(30), sheet.SelectionY);
+        Assert.Equal(HeightFor(30), sheet.SelectionBounds.Y);
     }
 
     [Fact]
