@@ -377,8 +377,9 @@ public partial class MainWindowViewModel : ObservableObject {
 
         foreach (var kvp in sheetDto.RowHeights) {
             if (kvp.Key >= 0 && double.IsFinite(kvp.Value) && kvp.Value > 0) {
-                newSheet.Rows[kvp.Key].Height = kvp.Value;
-                newSheet.Rows[kvp.Key].IsHeightManual = true;
+                var row = newSheet.Rows[kvp.Key];
+                row.Height = kvp.Value;
+                row.IsHeightManual = Math.Abs(kvp.Value - row.AutoHeight) > 0.01;
             }
         }
 

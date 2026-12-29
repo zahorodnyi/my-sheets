@@ -2,18 +2,9 @@ using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace MySheets.UI.ViewModels.SheetEditor;
 
-public partial class ColumnViewModel : ObservableObject {
-    [ObservableProperty]
-    private string _header;
+public partial class ColumnViewModel(string header) : ObservableObject {
+    public string Header { get; } = header;
 
-    [ObservableProperty]
-    private double _width;
-
-    [ObservableProperty]
-    private bool _isActive;
-
-    public ColumnViewModel(string header, double width = 120) {
-        _header = header;
-        _width = width;
-    }
+    [ObservableProperty] private double _width = 120;
+    [ObservableProperty] private bool _isActive;
 }

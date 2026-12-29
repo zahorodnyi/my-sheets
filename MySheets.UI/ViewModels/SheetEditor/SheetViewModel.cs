@@ -14,8 +14,6 @@ namespace MySheets.UI.ViewModels.SheetEditor;
 public partial class SheetViewModel : ObservableObject {
     internal const int DefaultRows = 50;
     internal const int DefaultColumns = 25;
-    private const double DefaultRowHeight = 25;
-    private const double RowHeightPerFontSize = 1.4;
 
     internal SelectionRange Selection => SelectionRange.Between(_anchorRow, _anchorCol, _currentRow, _currentCol);
     internal (int Row, int Col) SelectionEnd => (_currentRow, _currentCol);
@@ -220,8 +218,8 @@ public partial class SheetViewModel : ObservableObject {
     private void FitRowHeight(RowViewModel row, double newSize) {
         double oldHeight = row.Height;
         double newHeight = row.IsHeightManual
-            ? Math.Max(oldHeight, newSize * RowHeightPerFontSize)
-            : Math.Max(DefaultRowHeight, row.Cells.Max(cell => cell.FontSize) * RowHeightPerFontSize);
+            ? Math.Max(oldHeight, newSize * RowViewModel.HeightPerFontSize)
+            : row.AutoHeight;
         if (newHeight == oldHeight) {
             return;
         }
