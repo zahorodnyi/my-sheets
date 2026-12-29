@@ -21,6 +21,8 @@ public sealed class WorkbookFileTests : IDisposable {
     [InlineData("""{"Cells":[null]}""")]
     [InlineData("""{"RowHeights":null}""")]
     [InlineData("""{"ColumnWidths":null}""")]
+    [InlineData("""[{"name":"Alice"},{"name":"Bob"}]""")]
+    [InlineData("""{"Cells":[{"id":1}]}""")]
     [InlineData("[null]")]
     [InlineData("null")]
     [InlineData("{}")]

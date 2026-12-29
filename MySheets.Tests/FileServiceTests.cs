@@ -103,6 +103,28 @@ public class FileServiceTests {
     }
 
     [Fact]
+    public void SaveCurrentSheetPreservesCommentsAndMerges() => WithTempXlsx(path => {
+        CreateWorkbook(path, workbook => {
+            var sheet = workbook.AddWorksheet("Budget");
+            sheet.Cell("A1").Value = "Rent";
+            sheet.Cell("A1").CreateComment().AddText("note");
+            sheet.Range("D1:E1").Merge();
+        });
+
+        var window = new MainWindowViewModel();
+        window.LoadData(path);
+        window.ActiveSheet!.Worksheet.SetCell(0, 1, "250");
+        window.SaveCurrentSheet();
+
+        using var saved = new XLWorkbook(path);
+        var budget = saved.Worksheet("Budget");
+        Assert.Equal(250, budget.Cell("B1").Value.GetNumber());
+        Assert.True(budget.Cell("A1").HasComment);
+        Assert.Equal("note", budget.Cell("A1").GetComment().Text);
+        Assert.Equal("D1:E1", Assert.Single(budget.MergedRanges).RangeAddress.ToString());
+    });
+
+    [Fact]
     public void SavingUpdatesLoadedWorksheetInPlace() => WithTempXlsx(path => {
         CreateWorkbook(path, workbook => {
             var budget = workbook.AddWorksheet("Budget");

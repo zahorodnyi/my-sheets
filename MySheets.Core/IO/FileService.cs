@@ -66,7 +66,7 @@ public class FileService {
         if (workbook.Sheets is not { Count: > 0 }) throw new InvalidDataException("Empty workbook.");
         foreach (var sheet in workbook.Sheets) {
             if (sheet?.Cells == null || sheet.RowHeights == null || sheet.ColumnWidths == null
-                || sheet.Cells.Any(cell => cell == null)) {
+                || sheet.Cells.Any(cell => cell?.Expression == null)) {
                 throw new InvalidDataException("Invalid worksheet contents.");
             }
         }
