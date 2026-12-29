@@ -14,6 +14,7 @@ namespace MySheets.Tests;
 public sealed class CurrentFontSizeTests : IDisposable {
     private readonly MainWindowViewModel _main = new();
     private readonly MainWindow _window;
+    private readonly CultureInfo _culture = CultureInfo.CurrentCulture;
 
     public CurrentFontSizeTests() {
         _window = new MainWindow { DataContext = _main };
@@ -25,6 +26,7 @@ public sealed class CurrentFontSizeTests : IDisposable {
     public void Dispose() {
         _window.DataContext = null;
         _window.Close();
+        CultureInfo.CurrentCulture = _culture;
     }
 
     private SheetViewModel Sheet => _main.ActiveSheet!;
@@ -73,28 +75,31 @@ public sealed class CurrentFontSizeTests : IDisposable {
     }
 
     [AvaloniaTheory]
-    [InlineData("20.5", 20.5)]
-    [InlineData("500", 72)]
-    public void EnterAppliesTheSizeAndReturnsFocusToTheSheet(string text, double expected) {
+    [InlineData("en-US", "20.5", 20.5)]
+    [InlineData("uk-UA", "20,5", 20.5)]
+    [InlineData("en-US", "500", 72)]
+    public void EnterAppliesTheSizeAndReturnsFocusToTheSheet(string culture, string text, double expected) {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
         TypeSize(text);
         Assert.Equal(expected, Sheet.SelectedCell!.FontSize);
-        AssertToolbar(expected.ToString(CultureInfo.InvariantCulture));
+        AssertToolbar(expected == 72 ? "72" : text);
 
         _window.KeyPressQwerty(PhysicalKey.ArrowDown, RawInputModifiers.None);
         Assert.Equal("A2", Sheet.CurrentAddress);
     }
 
     [AvaloniaTheory]
-    [InlineData("12,5")]
-    [InlineData("0")]
-    [InlineData("large")]
-    public void InvalidSizesAreIgnored(string text) {
+    [InlineData("en-US", "12,5")]
+    [InlineData("uk-UA", "12.5")]
+    [InlineData("en-US", "0")]
+    [InlineData("en-US", "large")]
+    public void EnterResetsAnInvalidSizeAndReturnsFocusToTheSheet(string culture, string text) {
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(culture);
         TypeSize(text);
         Assert.Equal(12, Sheet.SelectedCell!.FontSize);
         Assert.False(Sheet.History.CanUndo);
-
-        _window.GetVisualDescendants().OfType<SheetView>().Single().Focus();
         AssertToolbar("12");
+        Assert.True(_window.GetVisualDescendants().OfType<SheetView>().Single().IsFocused);
     }
 
     [AvaloniaFact]
