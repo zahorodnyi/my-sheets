@@ -1,67 +1,48 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
-using Avalonia.Threading;
 using Avalonia.VisualTree;
-using MySheets.UI.ViewModels;
 using MySheets.UI.ViewModels.SheetEditor;
 using MySheets.UI.Views;
 
 namespace MySheets.Tests;
 
-public class MainWindowClosingTests {
-    private readonly MainWindowViewModel _viewModel = new();
-    private readonly MainWindow _window;
+public sealed class MainWindowClosingTests : MainWindowTestBase {
     private bool _isClosed;
 
     public MainWindowClosingTests() {
-        _window = new MainWindow { DataContext = _viewModel, Width = 1000, Height = 600 };
-        _window.Closed += (_, _) => _isClosed = true;
-        _window.Show();
-        Dispatcher.UIThread.RunJobs();
+        Window.Closed += (_, _) => _isClosed = true;
     }
 
-    private SheetViewModel Sheet => _viewModel.ActiveSheet!;
-    private UnsavedChangesDialog? Dialog => _window.OwnedWindows.OfType<UnsavedChangesDialog>().SingleOrDefault();
-
-    private static void Click(Button button) {
-        // Hit testing needs a rendered frame.
-        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
-        var window = (Window)TopLevel.GetTopLevel(button)!;
-        var center = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
-        window.MouseDown(center, MouseButton.Left);
-        window.MouseUp(center, MouseButton.Left);
-        Dispatcher.UIThread.RunJobs();
-    }
+    private UnsavedChangesDialog? Dialog => Window.OwnedWindows.OfType<UnsavedChangesDialog>().SingleOrDefault();
 
     private void Answer(string buttonName) => Click(Dialog!.FindControl<Button>(buttonName)!);
 
     private void CloseWindow() {
-        _window.Close();
-        Dispatcher.UIThread.RunJobs();
+        Window.Close();
+        Settle();
     }
 
     [AvaloniaFact]
     public void SelectingCellsAndSwitchingTabsKeepsSheetsClean() {
         var first = Sheet;
         first.StartSelection(0, 0);
-        Dispatcher.UIThread.RunJobs();
-        _viewModel.AddNewSheet();
-        Dispatcher.UIThread.RunJobs();
+        Settle();
+        ViewModel.AddNewSheet();
+        Settle();
         Sheet.StartSelection(2, 2);
-        _viewModel.ActiveSheet = first;
-        Dispatcher.UIThread.RunJobs();
+        ViewModel.ActiveSheet = first;
+        Settle();
 
-        Assert.All(_viewModel.Sheets, sheet => Assert.False(sheet.HasUnsavedChanges));
+        Assert.All(ViewModel.Sheets, sheet => Assert.False(sheet.HasUnsavedChanges));
         CloseWindow();
         Assert.True(_isClosed);
     }
 
     [AvaloniaFact]
     public void TabShowsMarkerOnlyWhileSheetIsDirty() {
-        var marker = _window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "•");
+        var marker = Window.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "•");
         Assert.False(marker.IsVisible);
 
         Sheet.AddRow();
@@ -84,7 +65,7 @@ public class MainWindowClosingTests {
         Assert.True(Dialog!.FindControl<Button>("SaveButton")!.IsFocused);
 
         Dialog.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
-        Dispatcher.UIThread.RunJobs();
+        Settle();
         Assert.Null(Dialog);
         Assert.False(_isClosed);
 
@@ -96,8 +77,8 @@ public class MainWindowClosingTests {
     [AvaloniaFact]
     public void ClosingWindowCountsTextStillBeingTyped() {
         Sheet.StartSelection(0, 0);
-        _window.GetVisualDescendants().OfType<SheetView>().Single().Focus();
-        _window.KeyTextInput("5");
+        View.Focus();
+        Type("5");
 
         CloseWindow();
 
@@ -109,10 +90,10 @@ public class MainWindowClosingTests {
 
     [AvaloniaFact]
     public void RemovingADirtyTabDefaultsToCancelAndExplainsWhatWillBeSaved() {
-        _viewModel.AddNewSheet();
+        ViewModel.AddNewSheet();
         Sheet.AddRow();
-        Dispatcher.UIThread.RunJobs();
-        Click(_window.GetVisualDescendants().OfType<Button>()
+        Settle();
+        Click(Window.GetVisualDescendants().OfType<Button>()
             .Single(button => button.Classes.Contains("close") && button.DataContext == Sheet));
 
         var dialog = Dialog;
@@ -121,7 +102,7 @@ public class MainWindowClosingTests {
         Assert.Equal("Remove and Save", dialog.FindControl<Button>("SaveButton")!.Content);
         Assert.Contains("Sheet2", dialog.FindControl<TextBlock>("Question")!.Text);
         Answer("CancelButton");
-        Assert.Equal(2, _viewModel.Sheets.Count);
+        Assert.Equal(2, ViewModel.Sheets.Count);
         CloseWindow();
         Answer("DiscardButton");
     }
@@ -129,21 +110,21 @@ public class MainWindowClosingTests {
     [AvaloniaFact]
     public void TabCloseButtonAsksOnlyForDirtySheet() {
         var sheet = Sheet;
-        _viewModel.AddNewSheet();
+        ViewModel.AddNewSheet();
         sheet.AddRow();
-        Dispatcher.UIThread.RunJobs();
-        Button CloseButton(SheetViewModel target) => _window.GetVisualDescendants().OfType<Button>()
+        Settle();
+        Button CloseButton(SheetViewModel target) => Window.GetVisualDescendants().OfType<Button>()
             .Single(button => button.Classes.Contains("close") && button.DataContext == target);
 
         Click(CloseButton(Sheet));
-        Assert.Same(sheet, Assert.Single(_viewModel.Sheets));
+        Assert.Same(sheet, Assert.Single(ViewModel.Sheets));
 
         Click(CloseButton(sheet));
         Answer("CancelButton");
-        Assert.Same(sheet, Assert.Single(_viewModel.Sheets));
+        Assert.Same(sheet, Assert.Single(ViewModel.Sheets));
 
         Click(CloseButton(sheet));
         Answer("DiscardButton");
-        Assert.Empty(_viewModel.Sheets);
+        Assert.Empty(ViewModel.Sheets);
     }
 }
