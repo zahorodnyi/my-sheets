@@ -1,6 +1,6 @@
 # MySheets
 
-A small desktop spreadsheet for Windows, macOS and Linux. It's a pet project I build to learn how spreadsheets work inside: parsing formulas, tracking dependencies between cells, and recalculating only what changed.
+A small desktop spreadsheet for Windows, macOS and Linux.
 
 ![A monthly budget in MySheets](docs/screenshot.png)
 
