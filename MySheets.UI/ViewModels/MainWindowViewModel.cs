@@ -373,9 +373,6 @@ public partial class MainWindowViewModel : ObservableObject {
             cell.BackgroundColor = cellDto.BackgroundColor ?? SheetStyleDefaults.BackgroundColor;
             cell.BorderThickness = cellDto.BorderThickness ?? SheetStyleDefaults.BorderThickness;
             cell.TextAlignment = cellDto.TextAlignment ?? "Left";
-
-            var cellVm = newSheet.Rows[cellDto.Row].Cells[cellDto.Col];
-            cellVm.Refresh();
         }
 
         foreach (var kvp in sheetDto.RowHeights) {
