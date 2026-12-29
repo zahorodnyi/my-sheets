@@ -37,10 +37,10 @@ public sealed class SheetLoadLimitTests : IDisposable {
     [InlineData(999, 25, 1_000, 26)]
     public void SheetsUpToTheLimitAreLoaded(int row, int col, int rows, int cols) {
         WriteCell(row, col);
-        _viewModel.LoadData(_path);
+        _viewModel.LoadWorkbook(_path);
 
         var sheet = _viewModel.ActiveSheet!;
-        Assert.Equal(_path, sheet.FilePath);
+        Assert.Equal(_path, _viewModel.WorkbookFilePath);
         Assert.Equal(rows, sheet.Rows.Count);
         Assert.Equal(cols, sheet.ColumnHeaders.Count);
         Assert.Equal("x", sheet.Rows[row].Cells[col].Expression);
@@ -59,7 +59,7 @@ public sealed class SheetLoadLimitTests : IDisposable {
                 "ColumnWidths": {"-1":90}
             }
             """);
-        _viewModel.LoadData(_path);
+        _viewModel.LoadWorkbook(_path);
 
         var sheet = _viewModel.ActiveSheet!;
         Assert.Equal((50, 25), (sheet.Rows.Count, sheet.ColumnHeaders.Count));
@@ -72,7 +72,7 @@ public sealed class SheetLoadLimitTests : IDisposable {
 
     private void AssertRejected() {
         var original = _viewModel.ActiveSheet;
-        var error = Assert.Throws<SheetTooLargeException>(() => _viewModel.LoadData(_path));
+        var error = Assert.Throws<SheetTooLargeException>(() => _viewModel.LoadWorkbook(_path));
         Assert.Contains("too large", error.Message);
         Assert.Same(original, _viewModel.ActiveSheet);
         Assert.Single(_viewModel.Sheets);

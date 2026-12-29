@@ -107,18 +107,18 @@ public class UnsavedChangesTests {
             sheet.Rows[0].Cells[0].Expression = "12";
             sheet.Rows[10].Height = 40;
             sheet.AddRow();
-            viewModel.SaveData(path);
+            viewModel.SaveWorkbook(path);
             Assert.False(sheet.HasUnsavedChanges);
 
             sheet.Undo();
             Assert.True(sheet.HasUnsavedChanges);
-            viewModel.SaveCurrentSheet();
+            viewModel.SaveWorkbook(path);
             Assert.False(sheet.HasUnsavedChanges);
             sheet.Redo();
             Assert.True(sheet.HasUnsavedChanges);
-            viewModel.SaveCurrentSheet();
+            viewModel.SaveWorkbook(path);
 
-            viewModel.LoadData(path);
+            viewModel.LoadWorkbook(path);
             var loaded = viewModel.ActiveSheet!;
             Assert.NotSame(sheet, loaded);
             Assert.False(loaded.HasUnsavedChanges);
@@ -139,9 +139,9 @@ public class UnsavedChangesTests {
         sheet.Rows[0].Cells[0].Expression = "12";
         var missingFolder = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString(), "sheet.json");
 
-        Assert.ThrowsAny<IOException>(() => viewModel.SaveData(missingFolder));
+        Assert.ThrowsAny<IOException>(() => viewModel.SaveWorkbook(missingFolder));
 
         Assert.True(sheet.HasUnsavedChanges);
-        Assert.Null(sheet.FilePath);
+        Assert.Null(viewModel.WorkbookFilePath);
     }
 }

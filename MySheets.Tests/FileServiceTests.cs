@@ -14,11 +14,11 @@ public class FileServiceTests {
         sheet.StartSelection(0, 0);
         sheet.UpdateSelection(1, 1);
         sheet.ApplyBorderSelection("Outside");
-        window.SaveData(path);
+        window.SaveWorkbook(path);
 
-        window.LoadData(path);
+        window.LoadWorkbook(path);
         Assert.Equal("0, 0, 1, 1", window.ActiveSheet!.Worksheet.GetCell(1, 1).BorderThickness);
-        window.SaveData(path);
+        window.SaveWorkbook(path);
         using var saved = new XLWorkbook(path);
         var border = saved.Worksheet(1).Cell("B2").Style.Border;
         Assert.Equal(XLBorderStyleValues.Thin, border.RightBorder);
@@ -38,7 +38,7 @@ public class FileServiceTests {
             destination.Range("D1:E1").Merge();
         });
 
-        window.SaveData(path);
+        window.SaveWorkbook(path);
         using var saved = new XLWorkbook(path);
         var result = Assert.Single(saved.Worksheets);
         Assert.Equal(42, result.Cell("A1").Value.GetNumber());
@@ -52,7 +52,7 @@ public class FileServiceTests {
         File.WriteAllText(path, "not a workbook");
         var window = new MainWindowViewModel();
         window.ActiveSheet!.Worksheet.SetCell(0, 0, "42");
-        window.SaveData(path);
+        window.SaveWorkbook(path);
         Assert.Equal("42", At(Load(path), 0, 0).Expression);
     });
 
@@ -112,9 +112,9 @@ public class FileServiceTests {
         });
 
         var window = new MainWindowViewModel();
-        window.LoadData(path);
+        window.LoadWorkbook(path);
         window.ActiveSheet!.Worksheet.SetCell(0, 1, "250");
-        window.SaveCurrentSheet();
+        window.SaveWorkbook(path);
 
         using var saved = new XLWorkbook(path);
         var budget = saved.Worksheet("Budget");

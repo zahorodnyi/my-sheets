@@ -300,7 +300,6 @@ public sealed class FormulaBarEditingTests : IDisposable {
         ];
         var items = flyout.Items.OfType<MenuItem>().ToArray();
         Assert.Equal(expected, items.Select(item => item.Header));
-        Assert.Equal(expected, items.Select(item => item.Tag));
     }
 
     [AvaloniaTheory]
@@ -436,10 +435,10 @@ public sealed class FormulaBarEditingTests : IDisposable {
         }
         Assert.Equal("1", A1.Expression);
     }
+
     [AvaloniaFact]
     public void AppKeepsTheLightThemeItsColorsAreMadeFor() =>
         Assert.Equal(ThemeVariant.Light, Application.Current!.RequestedThemeVariant);
-
 
     [AvaloniaFact]
     public void FormulaBarFillsTheWindowWidth() {
@@ -485,7 +484,7 @@ public sealed class FormulaBarEditingTests : IDisposable {
         button.Flyout!.ShowAt(button);
         Settle();
         var items = ((MenuFlyout)button.Flyout).Items.OfType<MenuItem>();
-        var item = name == null ? items.First() : items.Single(item => Equals(item.Tag, name));
+        var item = name == null ? items.First() : items.Single(item => Equals(item.Header, name));
         item.Focus();
         Press(PhysicalKey.Enter);
         Assert.False(button.Flyout.IsOpen);
